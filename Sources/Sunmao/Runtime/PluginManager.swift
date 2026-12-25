@@ -81,8 +81,10 @@ final class PluginManager {
         if isEnabled {
             // Enabling is the user's approval of what the manifest asks for
             // right now. Asking for more later needs a new approval.
-            if let record = records.first(where: { $0.id == id }),
-               let manifest = try? PluginManifest.load(from: record.directory) {
+            // Approve the manifest the user was shown, not the file as it is
+            // now: if it changed in between, loading finds the difference
+            // and refuses.
+            if let manifest = records.first(where: { $0.id == id })?.manifest {
                 approved[id] = PluginManager.grants(of: manifest).sorted()
             }
             enabled.insert(id)

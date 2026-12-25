@@ -18,6 +18,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         statusItem = StatusItemController(
             permissions: permissions,
             plugins: plugins,
+            showPlugin: { pluginsWindow.show(selecting: $0) },
             showPlugins: { pluginsWindow.show() },
             showPermissions: { permissionsWindow.show() }
         )
@@ -32,11 +33,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Opening the app again is a way in when the menu bar item is hidden.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
-        pluginsWindow?.show()
+        showPlugins(nil)
         return false
     }
 
     @objc private func showPlugins(_ sender: Any?) {
+        // Cmd-, also works while the panel is open.
+        statusItem?.closePanel()
         pluginsWindow?.show()
     }
 }

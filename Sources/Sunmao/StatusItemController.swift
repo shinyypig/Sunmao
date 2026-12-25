@@ -1,149 +1,134 @@
 import AppKit
 import Observation
+import SwiftUI
 
+/// The menu bar icon. A click opens the panel, a right click a small menu.
 @MainActor
-final class StatusItemController: NSObject, NSMenuDelegate {
+final class StatusItemController: NSObject {
     private let statusItem: NSStatusItem
     private let permissions: PermissionsModel
     private let plugins: PluginManager
+    private let showPlugin: (String) -> Void
     private let showPlugins: () -> Void
     private let showPermissions: () -> Void
+
+    private lazy var panel = PanelController(
+        makeContent: { [unowned self] in makePanelContent() },
+        visibilityChanged: { [unowned self] in updateHighlight() }
+    )
 
     init(
         permissions: PermissionsModel,
         plugins: PluginManager,
+        showPlugin: @escaping (String) -> Void,
         showPlugins: @escaping () -> Void,
         showPermissions: @escaping () -> Void
     ) {
         self.permissions = permissions
         self.plugins = plugins
+        self.showPlugin = showPlugin
         self.showPlugins = showPlugins
         self.showPermissions = showPermissions
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         super.init()
 
-        let menu = NSMenu()
-        menu.delegate = self
-        statusItem.menu = menu
+        statusItem.button?.target = self
+        statusItem.button?.action = #selector(clicked)
+        // On the press, like a menu.
+        statusItem.button?.sendAction(on: [.leftMouseDown, .rightMouseDown])
 
         updateIcon()
     }
 
-    /// Shows whether a plugin needs attention, now and after every change.
+    /// Call before opening a window from outside the panel.
+    func closePanel() {
+        panel.close(.openingOther)
+    }
+
+    /// Shows whether a plugin needs attention and whether all are paused,
+    /// now and after every change.
     private func updateIcon() {
-        let count = withObservationTracking {
-            plugins.records.filter(\.state.needsAttention).count
+        let (count, isPaused) = withObservationTracking {
+            (plugins.records.filter(\.state.needsAttention).count, plugins.isPaused)
         } onChange: { [weak self] in
             // Called once, just before the change, so look again afterwards.
             Task { @MainActor in self?.updateIcon() }
         }
-        statusItem.button?.image = StatusIcon.image(needsAttention: count > 0)
-        statusItem.button?.toolTip = switch count {
-        case 0: nil
-        case 1: "1 plugin needs attention"
-        default: "\(count) plugins need attention"
+        statusItem.button?.image = StatusIcon.image(needsAttention: count > 0, isPaused: isPaused)
+
+        var notes: [String] = []
+        if isPaused { notes.append("All plugins are paused") }
+        if count > 0 { notes.append(count == 1 ? "1 plugin needs attention" : "\(count) plugins need attention") }
+        statusItem.button?.toolTip = notes.isEmpty ? nil : notes.joined(separator: "\n")
+    }
+
+    /// Keeps the icon highlighted while the panel is open.
+    private func updateHighlight() {
+        // The button clears its highlight once it has handled the click.
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.statusItem.button?.highlight(self.panel.isShown)
         }
     }
 
-    /// The menu is rebuilt each time it opens, so it always shows the
-    /// current plugins and their state.
-    func menuNeedsUpdate(_ menu: NSMenu) {
-        menu.removeAllItems()
-
-        if plugins.records.isEmpty {
-            let empty = NSMenuItem(title: "No Plugins Installed", action: nil, keyEquivalent: "")
-            empty.isEnabled = false
-            menu.addItem(empty)
+    @objc private func clicked() {
+        guard let button = statusItem.button else { return }
+        // VoiceOver presses the button without a mouse event.
+        let event = NSApp.currentEvent
+        if event?.type == .rightMouseDown
+            || event?.type == .leftMouseDown && event?.modifierFlags.contains(.control) == true {
+            panel.close(.dismissed)
+            showMenu(from: button)
+        } else {
+            panel.toggle(from: button)
         }
-        for record in plugins.records {
-            menu.addItem(pluginItem(for: record))
-        }
+    }
 
-        menu.addItem(.separator())
-        menu.addItem(item("Plugins…", #selector(openPlugins), key: ","))
-        menu.addItem(item("Reload Plugins", #selector(reloadPlugins), key: "r"))
-        menu.addItem(item("Open Plugins Folder", #selector(openPluginsFolder)))
-        menu.addItem(item("Open Logs Folder", #selector(openLogsFolder)))
+    // MARK: Panel
 
-        menu.addItem(.separator())
+    private func makePanelContent() -> NSViewController {
         permissions.refresh()
-        let missing = permissions.missing.count
-        menu.addItem(item(
-            missing == 0 ? "Permissions…" : "Permissions… (\(missing) missing)",
-            #selector(openPermissions)
-        ))
+        let view = PanelView(
+            plugins: plugins,
+            permissions: permissions,
+            model: PanelModel(launchesAtLogin: LoginItem.isEnabled),
+            actions: PanelActions(
+                showPlugin: { [unowned self] id in closePanel(); showPlugin(id) },
+                showPlugins: { [unowned self] in openPlugins() },
+                showPermissions: { [unowned self] in openPermissions() },
+                openPluginsFolder: { [unowned self] in closePanel(); FileActions.openPluginsFolder() },
+                openLoginItems: { [unowned self] in closePanel(); LoginItem.openSystemSettings() }
+            )
+        )
+        let hosting = NSHostingController(rootView: view)
+        // The popover follows the size of the content.
+        hosting.sizingOptions = .preferredContentSize
+        return hosting
+    }
 
+    // MARK: Menu
+
+    private func showMenu(from button: NSStatusBarButton) {
+        let menu = NSMenu()
+        menu.addItem(withTitle: "Plugins…", action: #selector(openPlugins), keyEquivalent: ",").target = self
+        menu.addItem(withTitle: "Permissions…", action: #selector(openPermissions), keyEquivalent: "").target = self
         menu.addItem(.separator())
-        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
-        let about = NSMenuItem(title: "Sunmao \(version ?? "dev")", action: nil, keyEquivalent: "")
-        about.isEnabled = false
-        menu.addItem(about)
-        menu.addItem(NSMenuItem(
-            title: "Quit Sunmao",
-            action: #selector(NSApplication.terminate(_:)),
-            keyEquivalent: "q"
-        ))
-    }
+        menu.addItem(withTitle: "Quit Sunmao", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
 
-    private func pluginItem(for record: PluginRecord) -> NSMenuItem {
-        let menuItem = item(record.displayName, #selector(togglePlugin(_:)))
-        menuItem.representedObject = record.id
-        menuItem.state = plugins.isEnabled(record.id) ? .on : .off
-
-        switch record.state {
-        case .disabled, .running:
-            break
-        case .paused:
-            menuItem.title += " — paused"
-        case .loading:
-            menuItem.title += " — loading"
-        case .unresponsive:
-            menuItem.title += " — not responding"
-        case .failed(let message):
-            menuItem.title += " — error"
-            menuItem.toolTip = message
-            // A folder without a usable manifest cannot be enabled.
-            if record.manifest == nil {
-                menuItem.action = nil
-                menuItem.isEnabled = false
-            }
-        }
-        return menuItem
-    }
-
-    private func item(_ title: String, _ action: Selector, key: String = "") -> NSMenuItem {
-        let menuItem = NSMenuItem(title: title, action: action, keyEquivalent: key)
-        menuItem.target = self
-        return menuItem
-    }
-
-    @objc private func togglePlugin(_ sender: NSMenuItem) {
-        guard let id = sender.representedObject as? String else { return }
-        if !plugins.isEnabled(id), plugins.needsReview(id) {
-            // Enabling grants what the plugin asks for, so show that first.
-            showPlugins()
-            return
-        }
-        plugins.setEnabled(id, !plugins.isEnabled(id))
-    }
-
-    @objc private func reloadPlugins() {
-        plugins.reloadAll()
-    }
-
-    @objc private func openPluginsFolder() {
-        FileActions.openPluginsFolder()
-    }
-
-    @objc private func openLogsFolder() {
-        FileActions.openLogsFolder()
+        // The system places a status item's own menu correctly, but while
+        // there is one, every click opens it. So it is set for one click.
+        statusItem.menu = menu
+        button.performClick(nil)
+        statusItem.menu = nil
     }
 
     @objc private func openPlugins() {
+        closePanel()
         showPlugins()
     }
 
     @objc private func openPermissions() {
+        closePanel()
         showPermissions()
     }
 }
