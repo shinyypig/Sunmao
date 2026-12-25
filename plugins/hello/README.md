@@ -5,6 +5,8 @@ small plugins.
 
 Smallest possible plugin: logs a line and counts how often it was loaded.
 
+<img src="https://raw.githubusercontent.com/shinyypig/Sunmao/main/docs/images/en/hello-log.jpg" width="600" alt="What it writes to its log">
+
 - A starting point for writing your own.
 
 ## Install

@@ -5,11 +5,15 @@ small plugins.
 
 Remembers the texts, images and files you copied. A hot key shows them as cards; click one to paste it.
 
+![Clipboard history cards](https://raw.githubusercontent.com/shinyypig/Sunmao/main/docs/images/en/shelf.jpg)
+
 - Search works for words inside pictures too; recognition happens on your Mac.
 - Space previews a card, ⌘-click selects several to paste together, Keep Open leaves the cards on screen for pasting one after another.
 - Copies that password managers mark as secret are never remembered. The history is stored unencrypted on your Mac and deleted after 30 days, except pinned cards.
 
 ## Settings
+
+<img src="https://raw.githubusercontent.com/shinyypig/Sunmao/main/docs/images/en/settings.jpg" width="600" alt="Settings">
 
 | Setting | Default |
 | --- | --- |

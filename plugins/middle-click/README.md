@@ -5,9 +5,13 @@ small plugins.
 
 Tap the trackpad with three or four fingers for a middle click.
 
+![A three-finger tap becomes a middle click](https://raw.githubusercontent.com/shinyypig/Sunmao/main/docs/images/en/tap.jpg)
+
 - For browsers, where a middle click opens links in new tabs and closes tabs, and for apps that pan with it.
 
 ## Settings
+
+<img src="https://raw.githubusercontent.com/shinyypig/Sunmao/main/docs/images/en/middle-click.jpg" width="600" alt="Settings">
 
 | Setting | Default |
 | --- | --- |

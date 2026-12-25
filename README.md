@@ -1,96 +1,197 @@
-<img src="docs/icon.png" width="96" alt="">
+<div align="center">
+<img src="docs/icon.png" width="128" alt="Sunmao">
 
 # Sunmao 榫卯
 
-A native macOS menu bar host that holds system permissions once and runs
-small plugins on top of them. Plugins are meant to be written by an AI from
-a one-sentence request: a screenshot shortcut, a three-finger tap as middle
-click, and so on.
+**One small app for all the little Mac tools.**<br>
+It holds the system permissions once; plugins, written by you or by an AI, do the rest.
 
-The name comes from 榫卯 (mortise and tenon): the host is the mortise,
-plugins are tenons, and they fit together without nails.
+<img src="https://img.shields.io/badge/macOS-26%2B-447a72?style=flat-square" alt="macOS: 26+">
+<img src="https://img.shields.io/badge/Swift-6.2%2B-f05138?style=flat-square" alt="Swift: 6.2+">
+<a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-2f4550?style=flat-square" alt="MIT"></a>
 
-> Status: early and largely untested on real hardware. The host, the plugin
-> runtime and the first set of host modules exist; expect rough edges.
+English · [简体中文](README.zh-CN.md)
 
-## What it does
+</div>
 
-- Finds plugins in `~/Library/Application Support/Sunmao/Plugins`, shows
-  what each one asks for, and runs the ones you enable.
-- Installs plugins from a folder or a GitHub address, and removes them
-  together with their data.
-- Reloads a plugin when its files change, and logs everything it prints or
-  throws to `~/Library/Logs/Sunmao/`.
-- Keeps a misbehaving plugin from stalling the Mac: each plugin runs on its
-  own queue and a script that does not return is interrupted.
-- Gives plugins a small API: trackpad gestures, hot keys, synthesized
-  input, screenshots, OCR, clipboard, selected text, windows, apps, keeping
-  the Mac awake, HTTP to declared hosts, notifications, and a few interface
-  building blocks. [docs/sunmao.d.ts](docs/sunmao.d.ts) has all of it.
+![Clipboard cards and the plugin panel](docs/images/en/hero.jpg)
 
-To write a plugin, or to have an AI write one, start at
-[docs/PLUGINS.md](docs/PLUGINS.md).
+A screenshot tool, a clipboard history, a window tiler, a middle click for the
+trackpad: each is usually an app of its own, with its own menu bar icon, its own
+permissions and its own updates. In Sunmao each is a plugin, a folder with a few
+dozen lines of JavaScript that you can read, change, or have an AI write from one
+sentence.
 
-## Plugins
+The name is 榫卯, mortise and tenon: the joint that holds without nails.
 
-Install one with the + in Sunmao's settings, by the name of its repository:
+> [!NOTE]
+> Sunmao is young. There is no ready-made download yet; [building it](#install)
+> takes one command. Expect rough edges, and please report them.
 
-| Plugin | Repository |
-| --- | --- |
-| Clipboard History | [`shinyypig/sunmao-plugin-clipboard-history`](https://github.com/shinyypig/sunmao-plugin-clipboard-history) |
-| Screenshot | [`shinyypig/sunmao-plugin-screenshot`](https://github.com/shinyypig/sunmao-plugin-screenshot) |
-| Window Snap | [`shinyypig/sunmao-plugin-window-snap`](https://github.com/shinyypig/sunmao-plugin-window-snap) |
-| Middle Click | [`shinyypig/sunmao-plugin-middle-click`](https://github.com/shinyypig/sunmao-plugin-middle-click) |
-| Menu Bar Weather | [`shinyypig/sunmao-plugin-menubar-weather`](https://github.com/shinyypig/sunmao-plugin-menubar-weather) |
-| Hello | [`shinyypig/sunmao-plugin-hello`](https://github.com/shinyypig/sunmao-plugin-hello) |
+## Features
 
-Their source is in [plugins/](plugins/); `Scripts/publish-plugins.sh` copies it
-to those repositories.
+- **Permissions once.** Accessibility and Screen Recording go to Sunmao, not to a
+  dozen apps.
+- **You decide per plugin.** Each lists what it needs, and which hosts it may
+  contact. If it asks for more later, it is off until you agree.
+- **Made for AI.** The whole API is [one file of type definitions](docs/sunmao.d.ts),
+  and a checker finds mistakes before the plugin runs.
+- **Instant.** Save a file and the plugin reloads. Nothing to compile.
+- **Light and native.** Swift, AppKit and SwiftUI, no dependencies. About 25 MB
+  of memory and next to no CPU when idle, measured with four plugins running.
+- **English and 简体中文**, light and dark.
 
-## Design
+## A look at the plugins
 
-- Pure native: Swift, AppKit and SwiftUI, system frameworks only, no
-  third-party dependencies.
-- Plugins are JavaScript running in the system's JavaScriptCore. They have
-  no access to the system except through the host API, and each plugin
-  declares the permissions it needs in a manifest.
-- Reading raw trackpad touches uses Apple's private MultitouchSupport
-  framework, loaded at run time. Two smaller things are private too:
-  `_AXUIElementGetWindow`, to tell which window is which, and
-  `JSContextGroupSetExecutionTimeLimit`, to interrupt scripts. Any of them can
-  break with a macOS update.
-- Distributed outside the Mac App Store, because the sandbox rules out
-  most of what the host does.
+### Clipboard History
 
-## Permissions
+Press <kbd>⇧</kbd><kbd>⌘</kbd><kbd>V</kbd>. Search finds words inside pictures
+too, recognized on your Mac.
 
-| Permission | Why |
-| --- | --- |
-| Accessibility | Synthesize mouse and keyboard events, move windows |
-| Screen Recording | Capture the screen for screenshot plugins |
+![Clipboard history cards](docs/images/en/shelf.jpg)
 
-## Build
+### Window Snap
 
-Requires macOS 26 or later and a Swift 6.2+ toolchain. The Command Line
-Tools are enough; Xcode is not required.
+Swipe with two fingers on a title bar. A preview shows where the window goes, and
+it moves when you lift your fingers.
+
+![Swiping a window to the left half, then maximizing it](docs/images/en/snap.gif)
+
+### Screenshot
+
+Press <kbd>⇧</kbd><kbd>⌘</kbd><kbd>2</kbd>, then double-click a window to copy it,
+or click it to draw on it first.
+
+<img src="docs/images/en/editor.jpg" width="720" alt="Drawing on a screenshot">
+
+### All plugins
+
+| Plugin | What it does | Install as |
+| --- | --- | --- |
+| **Clipboard History** | Texts, images and files you copied, as searchable cards | [`shinyypig/sunmao-plugin-clipboard-history`](https://github.com/shinyypig/sunmao-plugin-clipboard-history) |
+| **Screenshot** | Capture a window or an area, draw on it, save or copy | [`shinyypig/sunmao-plugin-screenshot`](https://github.com/shinyypig/sunmao-plugin-screenshot) |
+| **Window Snap** | Swipe on a title bar to tile, maximize or minimize | [`shinyypig/sunmao-plugin-window-snap`](https://github.com/shinyypig/sunmao-plugin-window-snap) |
+| **Middle Click** | Three-finger tap for a middle click | [`shinyypig/sunmao-plugin-middle-click`](https://github.com/shinyypig/sunmao-plugin-middle-click) |
+| **Menu Bar Weather** | The temperature in the menu bar | [`shinyypig/sunmao-plugin-menubar-weather`](https://github.com/shinyypig/sunmao-plugin-menubar-weather) |
+| **Hello** | The smallest plugin, to start from | [`shinyypig/sunmao-plugin-hello`](https://github.com/shinyypig/sunmao-plugin-hello) |
+
+## Install
+
+You need macOS 26 or later and a Swift 6.2 toolchain. Apple's Command Line Tools
+are enough (`xcode-select --install`); Xcode is not required.
 
 ```bash
+git clone https://github.com/shinyypig/Sunmao.git
+cd Sunmao
 Scripts/build-app.sh
 open build/Sunmao.app
 ```
 
-### Signing
+Move `build/Sunmao.app` to your Applications folder if you want to keep it there.
+On the first start Sunmao shows which permissions it can use:
 
-macOS ties granted permissions to the app's code signature. Signed ad-hoc,
-the app loses its permissions on every rebuild. To keep them, create a code
-signing certificate in your keychain (Keychain Access → Certificate
-Assistant → Create a Certificate, type "Code Signing") named `Sunmao Dev`,
-or point the script at an existing one:
+| Permission | For |
+| --- | --- |
+| Accessibility | pressing keys and clicking, moving windows, reading selected text |
+| Screen Recording | screenshots |
+
+<details>
+<summary><b>Keep the permissions when you build again</b></summary>
+
+macOS ties permissions to the app's signature. Without a certificate the app is
+signed ad-hoc, and every build has to be allowed anew. To avoid that, create a
+certificate in Keychain Access (Certificate Assistant → Create a Certificate, type
+"Code Signing") named `Sunmao Dev`, or use one you have:
 
 ```bash
 SUNMAO_SIGN_IDENTITY="My Certificate" Scripts/build-app.sh
 ```
 
+</details>
+
+## Using it
+
+1. Click the icon in the menu bar, then the gear.
+2. Press **+** below the list and enter the name of a plugin's repository, such as
+   `shinyypig/sunmao-plugin-window-snap`, or choose a folder.
+3. Read what the plugin asks for, then switch it on.
+
+After that, a click on a plugin's icon in the panel switches it on and off.
+
+<p>
+<img src="docs/images/en/review.jpg" width="49%" alt="What a plugin may do">
+<img src="docs/images/en/settings.jpg" width="49%" alt="Settings of a plugin">
+</p>
+
+## Write a plugin
+
+A plugin is a `manifest.json` and a `main.js`. This one reads the text in any part
+of the screen:
+
+```json
+{
+  "id": "grab-text",
+  "name": "Grab Text",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "permissions": ["clipboardWrite", "hotkey", "ocr", "screenshot", "ui"],
+  "settings": [
+    { "key": "hotkey", "type": "hotkey", "title": "Grab text", "default": "ctrl+alt+t" }
+  ]
+}
+```
+
+```js
+sunmao.settings.bindHotkey("hotkey", async () => {
+  const image = await sunmao.screenshot.select();
+  if (!image) return;
+  const { text } = await sunmao.ocr.recognize(image);
+  sunmao.image.release(image);
+  sunmao.clipboard.writeText(text);
+  sunmao.ui.hud("Copied");
+});
+```
+
+To have an AI write one, give it [docs/PLUGINS.md](docs/PLUGINS.md) and
+[docs/sunmao.d.ts](docs/sunmao.d.ts) along with your wish. Put the folder into
+`~/Library/Application Support/Sunmao/Plugins/` and it appears in the settings.
+
+## Questions
+
+**Is it safe to install somebody's plugin?**
+Plugins have no access to files, processes or the network except through Sunmao,
+which allows only what you approved. Within that they can do harm: one that may
+read the clipboard and contact a host can send what you copy there. Read the list,
+and the code; it is short.
+
+**A plugin does nothing.**
+Its Log tab in the settings says why. Most often a macOS permission is missing.
+
+**Why is it not in the App Store?**
+The sandbox forbids most of what Sunmao does.
+
+**Can a macOS update break it?**
+Parts of it. Trackpad gestures use the private MultitouchSupport framework;
+matching windows (`_AXUIElementGetWindow`) and interrupting stuck scripts
+(`JSContextGroupSetExecutionTimeLimit`) use private functions.
+
+**How do I remove it?**
+Quit Sunmao and delete the app, `~/Library/Application Support/Sunmao` and
+`~/Library/Logs/Sunmao`. Removing plugins in the settings first also deletes
+passwords they saved in the keychain.
+
+## Contributing
+
+Issues and pull requests are welcome, for the plugins too: their source is in
+[plugins/](plugins/), and `Scripts/publish-plugins.sh` copies it to their own
+repositories. Before you send a change:
+
+```bash
+swift build
+node Scripts/check-plugins.js        # needs Node.js and TypeScript
+python3 Scripts/check-translations.py
+```
+
 ## License
 
-MIT
+[MIT](LICENSE)

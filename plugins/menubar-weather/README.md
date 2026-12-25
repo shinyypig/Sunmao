@@ -5,6 +5,8 @@ small plugins.
 
 Shows the current temperature in the menu bar, from Open-Meteo.
 
+![The temperature in the menu bar](https://raw.githubusercontent.com/shinyypig/Sunmao/main/docs/images/en/weather.jpg)
+
 - Contacts only `api.open-meteo.com`, with the coordinates from its settings. No account needed.
 
 ## Settings
