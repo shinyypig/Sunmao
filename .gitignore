@@ -10,3 +10,6 @@ xcuserdata/
 *.cer
 *.key
 *.pem
+
+# Agent worktrees
+.claude/

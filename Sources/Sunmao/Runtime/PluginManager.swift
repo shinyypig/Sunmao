@@ -12,7 +12,8 @@ struct PluginRecord: Identifiable {
         case failed(String)
     }
 
-    /// The manifest id, or the folder name when the manifest cannot be read.
+    /// The manifest id, or `folder:<folder name>` when the manifest cannot be
+    /// read or its id is already taken.
     let id: String
     /// The entry inside the Plugins folder (may be a symlink).
     let folder: URL
@@ -82,7 +83,12 @@ final class PluginManager {
     /// Re-reads the Plugins folder. Loads enabled plugins that are not
     /// running yet and unloads the ones whose folder went away.
     func rescan() {
-        let previous = Dictionary(uniqueKeysWithValues: records.map { ($0.id, $0.state) })
+        // Ids can repeat here: a folder with a broken manifest is known by
+        // its folder name, which may equal another plugin's manifest id.
+        let previous = Dictionary(
+            records.filter { $0.manifest != nil }.map { ($0.id, $0.state) },
+            uniquingKeysWith: { first, _ in first }
+        )
         var found: [PluginRecord] = []
         var seen: Set<String> = []
 
@@ -101,7 +107,7 @@ final class PluginManager {
                 let manifest = try PluginManifest.load(from: directory)
                 guard seen.insert(manifest.id).inserted else {
                     found.append(PluginRecord(
-                        id: folder.lastPathComponent, folder: folder, directory: directory, manifest: nil,
+                        id: unusableID(folder), folder: folder, directory: directory, manifest: nil,
                         state: .failed("another plugin already uses the id \"\(manifest.id)\"")
                     ))
                     continue
@@ -113,7 +119,7 @@ final class PluginManager {
                 ))
             } catch {
                 found.append(PluginRecord(
-                    id: folder.lastPathComponent, folder: folder, directory: directory, manifest: nil,
+                    id: unusableID(folder), folder: folder, directory: directory, manifest: nil,
                     state: .failed(error.localizedDescription)
                 ))
             }
@@ -130,6 +136,12 @@ final class PluginManager {
         }
 
         updateWatcher()
+    }
+
+    /// The id of a folder that has no usable manifest. The colon keeps it
+    /// apart from every manifest id, which cannot contain one.
+    private func unusableID(_ folder: URL) -> String {
+        "folder:" + folder.lastPathComponent
     }
 
     private func updateWatcher() {

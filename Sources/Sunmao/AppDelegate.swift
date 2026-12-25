@@ -6,21 +6,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let plugins = PluginManager()
     private var statusItem: StatusItemController?
     private var permissionsWindow: PermissionsWindowController?
+    private var pluginsWindow: PluginsWindowController?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        let window = PermissionsWindowController(model: permissions)
-        permissionsWindow = window
+        let permissionsWindow = PermissionsWindowController(model: permissions)
+        self.permissionsWindow = permissionsWindow
+        let pluginsWindow = PluginsWindowController(plugins: plugins)
+        self.pluginsWindow = pluginsWindow
+
+        NSApp.mainMenu = MainMenu.make(target: self, showPlugins: #selector(showPlugins(_:)))
         statusItem = StatusItemController(
             permissions: permissions,
             plugins: plugins,
-            showPermissions: { window.show() }
+            showPlugins: { pluginsWindow.show() },
+            showPermissions: { permissionsWindow.show() }
         )
 
         plugins.start()
 
         // First run, or a permission was revoked: guide the user straight away.
         if !permissions.allGranted {
-            window.show()
+            permissionsWindow.show()
         }
+    }
+
+    /// Opening the app again is a way in when the menu bar item is hidden.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        pluginsWindow?.show()
+        return false
+    }
+
+    @objc private func showPlugins(_ sender: Any?) {
+        pluginsWindow?.show()
     }
 }

@@ -1,27 +1,48 @@
 import AppKit
+import Observation
 
 @MainActor
 final class StatusItemController: NSObject, NSMenuDelegate {
     private let statusItem: NSStatusItem
     private let permissions: PermissionsModel
     private let plugins: PluginManager
+    private let showPlugins: () -> Void
     private let showPermissions: () -> Void
 
-    init(permissions: PermissionsModel, plugins: PluginManager, showPermissions: @escaping () -> Void) {
+    init(
+        permissions: PermissionsModel,
+        plugins: PluginManager,
+        showPlugins: @escaping () -> Void,
+        showPermissions: @escaping () -> Void
+    ) {
         self.permissions = permissions
         self.plugins = plugins
+        self.showPlugins = showPlugins
         self.showPermissions = showPermissions
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         super.init()
 
-        statusItem.button?.image = NSImage(
-            systemSymbolName: "puzzlepiece.extension",
-            accessibilityDescription: "Sunmao"
-        )
-
         let menu = NSMenu()
         menu.delegate = self
         statusItem.menu = menu
+
+        updateIcon()
+    }
+
+    /// Shows whether a plugin needs attention, now and after every change.
+    private func updateIcon() {
+        let count = withObservationTracking {
+            plugins.records.filter(\.state.needsAttention).count
+        } onChange: { [weak self] in
+            // Called once, just before the change, so look again afterwards.
+            Task { @MainActor in self?.updateIcon() }
+        }
+        statusItem.button?.image = StatusIcon.image(needsAttention: count > 0)
+        statusItem.button?.toolTip = switch count {
+        case 0: nil
+        case 1: "1 plugin needs attention"
+        default: "\(count) plugins need attention"
+        }
     }
 
     /// The menu is rebuilt each time it opens, so it always shows the
@@ -39,6 +60,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         }
 
         menu.addItem(.separator())
+        menu.addItem(item("Plugins…", #selector(openPlugins), key: ","))
         menu.addItem(item("Reload Plugins", #selector(reloadPlugins), key: "r"))
         menu.addItem(item("Open Plugins Folder", #selector(openPluginsFolder)))
         menu.addItem(item("Open Logs Folder", #selector(openLogsFolder)))
@@ -103,11 +125,15 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     }
 
     @objc private func openPluginsFolder() {
-        NSWorkspace.shared.open(Paths.plugins)
+        FileActions.openPluginsFolder()
     }
 
     @objc private func openLogsFolder() {
-        NSWorkspace.shared.open(Paths.logs)
+        FileActions.openLogsFolder()
+    }
+
+    @objc private func openPlugins() {
+        showPlugins()
     }
 
     @objc private func openPermissions() {

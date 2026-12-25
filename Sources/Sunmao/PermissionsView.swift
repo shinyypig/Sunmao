@@ -95,7 +95,6 @@ final class PermissionsWindowController {
         if !window.isVisible {
             window.center()
         }
-        NSApp.activate()
-        window.makeKeyAndOrderFront(nil)
+        window.present()
     }
 }

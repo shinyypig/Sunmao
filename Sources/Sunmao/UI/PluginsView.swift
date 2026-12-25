@@ -1,0 +1,175 @@
+import AppKit
+import Observation
+import SwiftUI
+
+/// What the Plugins window is showing.
+///
+/// A model object rather than `@State`, because `@State` is a macro whose
+/// compiler plugin is missing from the Command Line Tools.
+@MainActor
+@Observable
+final class PluginsWindowModel {
+    enum Selection: Hashable {
+        /// By folder, not id: it stays the same when the manifest breaks or
+        /// changes, and is unique even when two folders claim the same id.
+        case plugin(URL)
+        case hostLog
+    }
+
+    var selection: Selection?
+    var tab = PluginDetailView.Tab.overview
+    let feed = LogFeed()
+
+    /// Selects the first plugin when nothing is selected or the selected one
+    /// is gone.
+    func keepSelectionValid(_ folders: [URL]) {
+        switch selection {
+        case .hostLog:
+            break
+        case .plugin(let folder) where folders.contains(folder):
+            break
+        case .plugin, nil:
+            selection = folders.first.map(Selection.plugin)
+        }
+    }
+}
+
+struct PluginsView: View {
+    typealias Selection = PluginsWindowModel.Selection
+
+    let plugins: PluginManager
+    @Bindable var model: PluginsWindowModel
+
+    var body: some View {
+        NavigationSplitView {
+            List(selection: $model.selection) {
+                Section("Plugins") {
+                    ForEach(plugins.records, id: \.folder) { record in
+                        PluginRow(record: record, isEnabled: enabledBinding(for: record))
+                            .tag(Selection.plugin(record.folder))
+                    }
+                }
+                Section("Sunmao") {
+                    Label("Host Log", systemImage: "text.alignleft")
+                        .tag(Selection.hostLog)
+                }
+            }
+            .toolbar(removing: .sidebarToggle)
+            .navigationSplitViewColumnWidth(min: 200, ideal: 230, max: 320)
+        } detail: {
+            detail
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .onChange(of: plugins.records.map(\.folder), initial: true) { _, folders in
+            model.keepSelectionValid(folders)
+        }
+    }
+
+    @ViewBuilder
+    private var detail: some View {
+        if model.selection == .hostLog {
+            LogView(source: "host", feed: model.feed)
+        } else if let record = selectedRecord {
+            PluginDetailView(
+                plugins: plugins, record: record, isEnabled: isEnabled(record), feed: model.feed, tab: $model.tab
+            )
+        } else if plugins.records.isEmpty {
+            NoPluginsView()
+        } else {
+            ContentUnavailableView("No Plugin Selected", systemImage: "puzzlepiece.extension")
+        }
+    }
+
+    private var selectedRecord: PluginRecord? {
+        plugins.records.first { model.selection == .plugin($0.folder) }
+    }
+
+    /// A folder without a usable manifest is never enabled, even if its name
+    /// happens to be the id of an enabled plugin.
+    private func isEnabled(_ record: PluginRecord) -> Bool {
+        record.manifest != nil && plugins.isEnabled(record.id)
+    }
+
+    private func enabledBinding(for record: PluginRecord) -> Binding<Bool> {
+        let isEnabled = isEnabled(record)
+        return Binding(
+            get: { isEnabled },
+            set: { enable in
+                if enable {
+                    // Put what was just allowed in front of the user.
+                    model.selection = .plugin(record.folder)
+                    model.tab = .overview
+                }
+                plugins.setEnabled(record.id, enable)
+            }
+        )
+    }
+}
+
+private struct PluginRow: View {
+    let record: PluginRecord
+    @Binding var isEnabled: Bool
+
+    var body: some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(record.displayName)
+                    .lineLimit(1)
+                PluginStateLabel(state: record.state)
+                    .font(.caption)
+            }
+            Spacer(minLength: 4)
+            Toggle("Enable \(record.displayName)", isOn: $isEnabled)
+                .toggleStyle(.switch)
+                .controlSize(.mini)
+                .labelsHidden()
+                .disabled(record.manifest == nil)
+        }
+        .padding(.vertical, 2)
+        .help(record.state.errorMessage ?? "")
+    }
+}
+
+private struct NoPluginsView: View {
+    var body: some View {
+        ContentUnavailableView {
+            Label("No Plugins Installed", systemImage: "puzzlepiece.extension")
+        } description: {
+            Text("Put each plugin’s folder in\n\((Paths.plugins.path as NSString).abbreviatingWithTildeInPath)\nIt appears here right away, disabled until you enable it.")
+        } actions: {
+            Button("Open Plugins Folder") { FileActions.openPluginsFolder() }
+        }
+    }
+}
+
+@MainActor
+final class PluginsWindowController {
+    private let plugins: PluginManager
+    private var window: NSWindow?
+
+    init(plugins: PluginManager) {
+        self.plugins = plugins
+    }
+
+    func show() {
+        let window = window ?? makeWindow()
+        self.window = window
+        window.present()
+    }
+
+    private func makeWindow() -> NSWindow {
+        let hosting = NSHostingController(rootView: PluginsView(plugins: plugins, model: PluginsWindowModel()))
+        // The user sizes this window, not its content.
+        hosting.sizingOptions = []
+        let window = NSWindow(contentViewController: hosting)
+        window.title = "Sunmao Plugins"
+        window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
+        window.isReleasedWhenClosed = false
+        window.contentMinSize = NSSize(width: 640, height: 400)
+        window.setContentSize(NSSize(width: 800, height: 560))
+        window.center()
+        // Restores the last frame, if there is one.
+        window.setFrameAutosaveName("Plugins")
+        return window
+    }
+}
