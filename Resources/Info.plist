@@ -13,10 +13,10 @@
 	<string>Sunmao</string>
 	<key>CFBundleIconFile</key>
 	<string>AppIcon</string>
-	<!-- Placeholder. Must be fixed before the first public release:
-	     macOS ties granted permissions to this ID plus the signing identity. -->
+	<!-- Never change this: macOS ties granted permissions to this ID plus the
+	     signing identity, and the settings are stored under it. -->
 	<key>CFBundleIdentifier</key>
-	<string>local.sunmao.Sunmao</string>
+	<string>io.github.shinyypig.Sunmao</string>
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
