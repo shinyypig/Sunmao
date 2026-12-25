@@ -62,6 +62,12 @@ final class PluginManager {
     /// looking at the permissions it asks for.
     func setEnabled(_ id: String, _ isEnabled: Bool) {
         if isEnabled {
+            // Enabling is the user's approval of what the manifest asks for
+            // right now. Asking for more later needs a new approval.
+            if let record = records.first(where: { $0.id == id }),
+               let manifest = try? PluginManifest.load(from: record.directory) {
+                approved[id] = PluginManager.grants(of: manifest).sorted()
+            }
             enabled.insert(id)
             load(id)
         } else {
@@ -69,6 +75,31 @@ final class PluginManager {
             unload(id)
             setState(id, .disabled)
         }
+    }
+
+    /// Loads an enabled plugin afresh. Unlike enabling, this approves nothing.
+    func reload(_ id: String) {
+        rescan()
+        if isEnabled(id) { load(id) }
+    }
+
+    /// True when enabling the plugin would grant it something the user has
+    /// not approved before, so the permissions should be shown first.
+    func needsReview(_ id: String) -> Bool {
+        guard let manifest = records.first(where: { $0.id == id })?.manifest else { return false }
+        return !PluginManager.grants(of: manifest).isSubset(of: approved[id] ?? [])
+    }
+
+    /// Everything a manifest asks for: permissions, and hosts as `host:<name>`.
+    private static func grants(of manifest: PluginManifest) -> Set<String> {
+        manifest.grantedPermissions.union((manifest.hosts ?? []).map { "host:" + $0.lowercased() })
+    }
+
+    private static let approvedKey = "approvedGrants"
+
+    private var approved: [String: [String]] {
+        get { UserDefaults.standard.dictionary(forKey: Self.approvedKey) as? [String: [String]] ?? [:] }
+        set { UserDefaults.standard.set(newValue, forKey: Self.approvedKey) }
     }
 
     func reloadAll() {
@@ -113,9 +144,13 @@ final class PluginManager {
                     continue
                 }
                 let state = previous[manifest.id] ?? .disabled
+                // A disabled plugin keeps a failure message: it says why the
+                // host disabled it.
+                var kept = PluginRecord.State.disabled
+                if case .failed = state { kept = state }
                 found.append(PluginRecord(
                     id: manifest.id, folder: folder, directory: directory, manifest: manifest,
-                    state: isEnabled(manifest.id) ? state : .disabled
+                    state: isEnabled(manifest.id) ? state : kept
                 ))
             } catch {
                 found.append(PluginRecord(
@@ -192,6 +227,21 @@ final class PluginManager {
         guard manifest.id == id else {
             // The id itself changed; a rescan will pick it up as a new plugin.
             rescan()
+            return
+        }
+
+        // A plugin that edits its own manifest, or an update that widens it,
+        // must not gain access without the user seeing it.
+        let added = PluginManager.grants(of: manifest).subtracting(approved[id] ?? []).sorted()
+        guard added.isEmpty else {
+            enabled.remove(id)
+            let list = added.map { $0.hasPrefix("host:") ? "host " + $0.dropFirst(5) : $0 }.joined(separator: ", ")
+            let message = "Disabled: it now asks for more than you approved (\(list)). Review it and enable it again."
+            records[index] = PluginRecord(
+                id: id, folder: record.folder, directory: record.directory, manifest: manifest,
+                state: .failed(message)
+            )
+            LogStore.shared.log(id, .error, message)
             return
         }
 

@@ -48,11 +48,7 @@ extension PluginManager {
     /// Reloads one plugin. For a plugin that is not enabled, or whose
     /// manifest is invalid, this only reads its folder again.
     func reload(_ record: PluginRecord) {
-        if record.manifest != nil, isEnabled(record.id) {
-            // Enabling an enabled plugin loads it afresh.
-            setEnabled(record.id, true)
-        } else {
-            rescan()
-        }
+        // Not `setEnabled`: that would approve permissions added since.
+        reload(record.id)
     }
 }

@@ -117,6 +117,11 @@ final class StatusItemController: NSObject, NSMenuDelegate {
 
     @objc private func togglePlugin(_ sender: NSMenuItem) {
         guard let id = sender.representedObject as? String else { return }
+        if !plugins.isEnabled(id), plugins.needsReview(id) {
+            // Enabling grants what the plugin asks for, so show that first.
+            showPlugins()
+            return
+        }
         plugins.setEnabled(id, !plugins.isEnabled(id))
     }
 
