@@ -1,0 +1,233 @@
+import Foundation
+import JavaScriptCore
+
+/// One namespace of the host API, exposed to plugins as `sunmao.<name>`.
+///
+/// A new instance is created for every plugin that is allowed to use the
+/// module, so a module can keep per-plugin state (registered hot keys, open
+/// panels, event taps) in ordinary properties.
+///
+/// ## Threading
+///
+/// Each plugin has its own serial queue, and its JavaScript only ever runs
+/// there. `init`, `install` and `teardown` are called on that queue, and so
+/// are the functions a module exposes to JavaScript.
+///
+/// - Never touch a `JSValue` on any other thread. If the plugin is stuck in a
+///   loop, doing so would block the caller, and the whole point of the
+///   per-plugin queue is that a bad plugin cannot stall the host.
+/// - Convert arguments to plain Swift values before leaving the plugin queue.
+/// - For AppKit work, hop to the main queue with `DispatchQueue.main.async`.
+/// - To call back into JavaScript from anywhere, use `PluginContext.call` or
+///   `PluginContext.perform`.
+///
+/// ## Registering
+///
+/// Add the type to `ModuleRegistry.all`.
+protocol HostModule: AnyObject {
+    /// The namespace: `"clipboard"` becomes `sunmao.clipboard`.
+    static var name: String { get }
+
+    /// The entry a plugin must list under `permissions` in its manifest to
+    /// get this module, usually equal to `name`. `nil` means always available.
+    static var permission: String? { get }
+
+    init(context: PluginContext)
+
+    /// Add the module's functions to `namespace`. See `JSValue.setFunction`.
+    func install(into namespace: JSValue)
+
+    /// The plugin is being unloaded or reloaded: release everything the
+    /// plugin acquired through this module and drop stored JS callbacks.
+    func teardown()
+}
+
+extension HostModule {
+    func teardown() {}
+}
+
+/// What a module knows about the plugin it serves.
+final class PluginContext {
+    let manifest: PluginManifest
+    /// The plugin's folder (symlinks resolved).
+    let directory: URL
+    /// A folder the plugin's data may be written to. Created on demand by
+    /// whoever writes there.
+    let dataDirectory: URL
+    /// The plugin's serial queue. All of its JavaScript runs here.
+    let queue: DispatchQueue
+
+    private let lock = NSLock()
+    private var alive = true
+    private var busySince: Date?
+
+    init(manifest: PluginManifest, directory: URL) {
+        self.manifest = manifest
+        self.directory = directory
+        dataDirectory = Paths.data.appendingPathComponent(manifest.id, isDirectory: true)
+        queue = DispatchQueue(label: "sunmao.plugin.\(manifest.id)")
+    }
+
+    var id: String { manifest.id }
+
+    /// False once the plugin has been unloaded. Work scheduled through
+    /// `perform` after that is dropped.
+    var isAlive: Bool {
+        lock.lock(); defer { lock.unlock() }
+        return alive
+    }
+
+    func hasPermission(_ name: String) -> Bool {
+        manifest.grantedPermissions.contains(name)
+    }
+
+    func log(_ level: LogStore.Level, _ message: String) {
+        LogStore.shared.log(id, level, message)
+    }
+
+    /// Runs `work` on the plugin queue, from any thread. Dropped if the
+    /// plugin has been unloaded in the meantime.
+    func perform(_ work: @escaping () -> Void) {
+        queue.async { [self] in
+            guard isAlive else { return }
+            setBusy(Date())
+            work()
+            setBusy(nil)
+        }
+    }
+
+    /// Calls a JavaScript function on the plugin queue, from any thread.
+    /// `arguments` must be plain values: String, NSNumber/Int/Double, Bool,
+    /// arrays and dictionaries of those, or NSNull.
+    func call(_ function: JSValue?, with arguments: [Any] = []) {
+        guard let function else { return }
+        perform {
+            function.call(withArguments: arguments)
+        }
+    }
+
+    /// Creates a JavaScript promise for work that finishes later.
+    ///
+    /// Call on the plugin queue. `start` runs immediately; the `settle`
+    /// closure it receives may be called once, from any thread, with a plain
+    /// value (see `call`) or an error whose description becomes the message
+    /// of the rejection.
+    func makePromise(
+        in js: JSContext,
+        _ start: (_ settle: @escaping (Result<Any?, Error>) -> Void) -> Void
+    ) -> JSValue {
+        var resolve: JSValue?
+        var reject: JSValue?
+        let promise = JSValue(newPromiseIn: js) { resolveFunction, rejectFunction in
+            resolve = resolveFunction
+            reject = rejectFunction
+        }
+        start { [weak self] result in
+            self?.perform {
+                switch result {
+                case .success(let value):
+                    if let value {
+                        resolve?.call(withArguments: [value])
+                    } else {
+                        resolve?.call(withArguments: [])
+                    }
+                case .failure(let error):
+                    let jsError = JSValue(newErrorFromMessage: error.localizedDescription, in: js) as Any
+                    reject?.call(withArguments: [jsError])
+                }
+                resolve = nil
+                reject = nil
+            }
+        }
+        return promise ?? JSValue(undefinedIn: js)
+    }
+
+    // MARK: Used by the runtime
+
+    func invalidate() {
+        lock.lock(); defer { lock.unlock() }
+        alive = false
+    }
+
+    /// How long the plugin queue has been running a single piece of work.
+    var busyDuration: TimeInterval? {
+        lock.lock(); defer { lock.unlock() }
+        return busySince.map { Date().timeIntervalSince($0) }
+    }
+
+    /// The longest a single piece of JavaScript may run before the host
+    /// interrupts it.
+    static let scriptTimeLimit: TimeInterval = 10
+
+    /// Asked periodically while JavaScript is running: true interrupts it.
+    func shouldTerminateScript() -> Bool {
+        guard isAlive else { return true }
+        guard (busyDuration ?? 0) > PluginContext.scriptTimeLimit else { return false }
+        log(.error, "interrupted: JavaScript ran for over \(Int(PluginContext.scriptTimeLimit)) seconds without returning")
+        return true
+    }
+
+    private func setBusy(_ date: Date?) {
+        lock.lock(); defer { lock.unlock() }
+        busySince = date
+    }
+}
+
+extension JSValue {
+    /// Exposes a Swift closure as a JavaScript function on this object.
+    ///
+    /// The closure receives the call's arguments and returns a plain value
+    /// (see `PluginContext.call`), a `JSValue`, or `nil` for `undefined`.
+    /// Throwing turns into a JavaScript exception with the error's
+    /// description as message, so validate arguments and `throw PluginError`.
+    func setFunction(_ name: String, _ body: @escaping ([JSValue]) throws -> Any?) {
+        let block: @convention(block) () -> JSValue = {
+            let js = JSContext.current()!
+            let arguments = JSContext.currentArguments() as? [JSValue] ?? []
+            do {
+                guard let result = try body(arguments) else {
+                    return JSValue(undefinedIn: js)
+                }
+                if let value = result as? JSValue { return value }
+                return JSValue(object: result, in: js)
+            } catch {
+                js.exception = JSValue(newErrorFromMessage: error.localizedDescription, in: js)
+                return JSValue(undefinedIn: js)
+            }
+        }
+        setObject(block, forKeyedSubscript: name as NSString)
+    }
+}
+
+extension Array where Element == JSValue {
+    /// The argument at `index`, or nil when missing, `undefined` or `null`.
+    func value(at index: Int) -> JSValue? {
+        guard index < count else { return nil }
+        let value = self[index]
+        return value.isUndefined || value.isNull ? nil : value
+    }
+
+    func string(at index: Int, _ name: String) throws -> String {
+        guard let value = value(at: index), value.isString else {
+            throw PluginError("\(name) must be a string")
+        }
+        return value.toString()
+    }
+
+    func number(at index: Int, _ name: String) throws -> Double {
+        guard let value = value(at: index), value.isNumber else {
+            throw PluginError("\(name) must be a number")
+        }
+        return value.toDouble()
+    }
+
+    func function(at index: Int, _ name: String) throws -> JSValue {
+        guard let value = value(at: index), value.isObject,
+              value.context.evaluateScript("(f) => typeof f === 'function'")?
+                .call(withArguments: [value])?.toBool() == true
+        else {
+            throw PluginError("\(name) must be a function")
+        }
+        return value
+    }
+}

@@ -1,0 +1,229 @@
+import Foundation
+import Observation
+
+/// A plugin folder found on disk, and what the host is doing with it.
+struct PluginRecord: Identifiable {
+    enum State: Equatable {
+        case disabled
+        case loading
+        case running
+        /// Its JavaScript has been running without returning for a while.
+        case unresponsive
+        case failed(String)
+    }
+
+    /// The manifest id, or the folder name when the manifest cannot be read.
+    let id: String
+    /// The entry inside the Plugins folder (may be a symlink).
+    let folder: URL
+    /// The real folder, symlinks resolved.
+    let directory: URL
+    /// Nil when manifest.json is missing or invalid; `state` says why.
+    let manifest: PluginManifest?
+    var state: State
+
+    var displayName: String { manifest?.name ?? folder.lastPathComponent }
+}
+
+/// Finds plugins, loads the enabled ones, and reloads them when their files
+/// change.
+@MainActor
+@Observable
+final class PluginManager {
+    private(set) var records: [PluginRecord] = []
+
+    @ObservationIgnored private var runtimes: [String: PluginRuntime] = [:]
+    @ObservationIgnored private var watcher: FileWatcher?
+    @ObservationIgnored private var watchedPaths: [String] = []
+    @ObservationIgnored private var watchdog: Timer?
+
+    private static let enabledKey = "enabledPlugins"
+
+    private var enabled: Set<String> {
+        get { Set(UserDefaults.standard.stringArray(forKey: Self.enabledKey) ?? []) }
+        set { UserDefaults.standard.set(newValue.sorted(), forKey: Self.enabledKey) }
+    }
+
+    func start() {
+        Paths.ensureDirectories()
+        LogStore.shared.log("host", .info, "Sunmao started, plugins folder: \(Paths.plugins.path)")
+        rescan()
+        watchdog = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.checkResponsiveness() }
+        }
+    }
+
+    func isEnabled(_ id: String) -> Bool {
+        enabled.contains(id)
+    }
+
+    /// A newly found plugin starts disabled: the user enables it after
+    /// looking at the permissions it asks for.
+    func setEnabled(_ id: String, _ isEnabled: Bool) {
+        if isEnabled {
+            enabled.insert(id)
+            load(id)
+        } else {
+            enabled.remove(id)
+            unload(id)
+            setState(id, .disabled)
+        }
+    }
+
+    func reloadAll() {
+        rescan()
+        for record in records where isEnabled(record.id) {
+            load(record.id)
+        }
+    }
+
+    // MARK: Scanning
+
+    /// Re-reads the Plugins folder. Loads enabled plugins that are not
+    /// running yet and unloads the ones whose folder went away.
+    func rescan() {
+        let previous = Dictionary(uniqueKeysWithValues: records.map { ($0.id, $0.state) })
+        var found: [PluginRecord] = []
+        var seen: Set<String> = []
+
+        let entries = (try? FileManager.default.contentsOfDirectory(
+            at: Paths.plugins, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]
+        )) ?? []
+
+        for folder in entries.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
+            let directory = folder.resolvingSymlinksInPath()
+            var isDirectory: ObjCBool = false
+            guard FileManager.default.fileExists(atPath: directory.path, isDirectory: &isDirectory),
+                  isDirectory.boolValue
+            else { continue }
+
+            do {
+                let manifest = try PluginManifest.load(from: directory)
+                guard seen.insert(manifest.id).inserted else {
+                    found.append(PluginRecord(
+                        id: folder.lastPathComponent, folder: folder, directory: directory, manifest: nil,
+                        state: .failed("another plugin already uses the id \"\(manifest.id)\"")
+                    ))
+                    continue
+                }
+                let state = previous[manifest.id] ?? .disabled
+                found.append(PluginRecord(
+                    id: manifest.id, folder: folder, directory: directory, manifest: manifest,
+                    state: isEnabled(manifest.id) ? state : .disabled
+                ))
+            } catch {
+                found.append(PluginRecord(
+                    id: folder.lastPathComponent, folder: folder, directory: directory, manifest: nil,
+                    state: .failed(error.localizedDescription)
+                ))
+            }
+        }
+
+        records = found
+
+        let loadable = Set(found.filter { $0.manifest != nil }.map(\.id))
+        for id in runtimes.keys where !loadable.contains(id) {
+            unload(id)
+        }
+        for record in found where record.manifest != nil && isEnabled(record.id) && runtimes[record.id] == nil {
+            load(record.id)
+        }
+
+        updateWatcher()
+    }
+
+    private func updateWatcher() {
+        // FSEvents does not follow symlinks, so watch their targets too.
+        var paths = [Paths.plugins.path]
+        for record in records where !record.directory.path.hasPrefix(Paths.plugins.path + "/") {
+            paths.append(record.directory.path)
+        }
+        guard paths != watchedPaths else { return }
+        watchedPaths = paths
+        watcher = FileWatcher(paths: paths) { [weak self] changed in
+            MainActor.assumeIsolated { self?.filesChanged(changed) }
+        }
+    }
+
+    private func filesChanged(_ paths: [String]) {
+        let before = records
+        let changed = Set(before.filter { record in
+            paths.contains { path in
+                path.hasPrefix(record.directory.path + "/") || path.hasPrefix(record.folder.path + "/")
+            }
+        }.map(\.id))
+
+        rescan()
+
+        for id in changed where isEnabled(id) && records.contains(where: { $0.id == id && $0.manifest != nil }) {
+            LogStore.shared.log(id, .info, "files changed, reloading")
+            load(id)
+        }
+    }
+
+    // MARK: Loading
+
+    private func load(_ id: String) {
+        unload(id)
+        guard let index = records.firstIndex(where: { $0.id == id }) else { return }
+        let record = records[index]
+
+        // Read the manifest again: it may be what changed.
+        let manifest: PluginManifest
+        do {
+            manifest = try PluginManifest.load(from: record.directory)
+        } catch {
+            records[index].state = .failed(error.localizedDescription)
+            LogStore.shared.log(id, .error, error.localizedDescription)
+            return
+        }
+        guard manifest.id == id else {
+            // The id itself changed; a rescan will pick it up as a new plugin.
+            rescan()
+            return
+        }
+
+        let runtime = PluginRuntime(manifest: manifest, directory: record.directory)
+        runtimes[id] = runtime
+        records[index] = PluginRecord(
+            id: id, folder: record.folder, directory: record.directory, manifest: manifest, state: .loading
+        )
+        LogStore.shared.log(id, .info, "loading \(manifest.name) \(manifest.version)")
+
+        runtime.start { [weak self, weak runtime] error in
+            MainActor.assumeIsolated {
+                guard let self, let runtime, self.runtimes[id] === runtime else { return }
+                if let error {
+                    self.unload(id)
+                    self.setState(id, .failed(error))
+                } else {
+                    self.setState(id, .running)
+                }
+            }
+        }
+    }
+
+    private func unload(_ id: String) {
+        runtimes.removeValue(forKey: id)?.stop()
+    }
+
+    private func setState(_ id: String, _ state: PluginRecord.State) {
+        guard let index = records.firstIndex(where: { $0.id == id }), records[index].state != state else { return }
+        records[index].state = state
+    }
+
+    private func checkResponsiveness() {
+        for (id, runtime) in runtimes {
+            guard let record = records.first(where: { $0.id == id }) else { continue }
+            if runtime.isUnresponsive() {
+                if record.state != .unresponsive {
+                    LogStore.shared.log(id, .error, "plugin is not responding: its JavaScript has been running for over 3 seconds")
+                    setState(id, .unresponsive)
+                }
+            } else if record.state == .unresponsive {
+                LogStore.shared.log(id, .info, "plugin is responding again")
+                setState(id, .running)
+            }
+        }
+    }
+}
