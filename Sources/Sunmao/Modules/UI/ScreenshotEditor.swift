@@ -10,20 +10,21 @@ final class ScreenshotEditorModel {
     /// Nil at first: then a double click still copies.
     var tool: AnnotationTool?
     var color = ScreenshotEditorModel.colors[0]
+    var size = AnnotationSize.medium
     var annotations: [Annotation] = []
 }
 
 /// Lies exactly over the captured picture and draws the annotations.
 final class AnnotationCanvas: NSView, NSTextFieldDelegate {
     private let model: ScreenshotEditorModel
-    private let pixelated: NSImage?
+    private let image: CGImage
+    private var pixelated: [AnnotationSize: NSImage] = [:]
     private var current: Annotation?
     private var field: NSTextField?
-    private var fieldColor = NSColor.systemRed
 
     init(frame: CGRect, image: CGImage, model: ScreenshotEditorModel) {
         self.model = model
-        pixelated = ScreenshotRenderer.pixelated(image, size: frame.size)
+        self.image = image
         super.init(frame: frame)
     }
 
@@ -35,8 +36,16 @@ final class AnnotationCanvas: NSView, NSTextFieldDelegate {
 
     override func draw(_ dirtyRect: NSRect) {
         for annotation in model.annotations + (current.map { [$0] } ?? []) {
-            annotation.draw(pixelated: pixelated, size: bounds.size)
+            annotation.draw(pixelated: blocks)
         }
+    }
+
+    /// Kept, because it is drawn again with every move of the pointer.
+    private func blocks(_ size: AnnotationSize) -> NSImage? {
+        if let known = pixelated[size] { return known }
+        let made = ScreenshotRenderer.pixelated(image, size: bounds.size, block: size.blockSize)
+        pixelated[size] = made
+        return made
     }
 
     // MARK: Drawing
@@ -61,7 +70,7 @@ final class AnnotationCanvas: NSView, NSTextFieldDelegate {
             // A click outside the text being typed only ends it.
             if !wasTyping { beginText(at: point) }
         } else {
-            current = Annotation(tool: tool, color: model.color, points: [point])
+            current = Annotation(tool: tool, color: model.color, size: model.size, points: [point])
         }
     }
 
@@ -97,12 +106,7 @@ final class AnnotationCanvas: NSView, NSTextFieldDelegate {
     }
 
     private func beginText(at point: CGPoint) {
-        let height = ceil(Annotation.font.boundingRectForFont.height) + 4
-        let field = NSTextField(frame: CGRect(
-            x: point.x, y: point.y - height / 2,
-            width: max(bounds.maxX - point.x, 120), height: height))
-        field.font = Annotation.font
-        field.textColor = model.color
+        let field = NSTextField(frame: CGRect(x: point.x, y: point.y, width: 0, height: 0))
         field.drawsBackground = false
         field.isBordered = false
         field.focusRingType = .none
@@ -110,9 +114,22 @@ final class AnnotationCanvas: NSView, NSTextFieldDelegate {
         field.delegate = self
         addSubview(field)
         self.field = field
-        fieldColor = model.color
+        restyleText()
         window?.makeKey()
         window?.makeFirstResponder(field)
+    }
+
+    /// Gives the text being typed the chosen color and size.
+    func restyleText() {
+        guard let field else { return }
+        let height = ceil(model.size.font.boundingRectForFont.height) + 4
+        field.font = model.size.font
+        field.textColor = model.color
+        (field.currentEditor() as? NSTextView)?.insertionPointColor = model.color
+        // Grows and shrinks around the line it was started on.
+        field.frame = CGRect(
+            x: field.frame.minX, y: field.frame.midY - height / 2,
+            width: max(bounds.maxX - field.frame.minX, 120), height: height)
     }
 
     /// Return ends the text.
@@ -128,7 +145,7 @@ final class AnnotationCanvas: NSView, NSTextFieldDelegate {
         self.field = nil
         let annotation = Annotation(
             // Text fields draw their text 2 points in from the edge.
-            tool: .text, color: fieldColor, points: [CGPoint(x: field.frame.minX + 2, y: field.frame.minY)],
+            tool: .text, color: model.color, size: model.size, points: [CGPoint(x: field.frame.minX + 2, y: field.frame.minY)],
             text: field.stringValue)
         field.removeFromSuperview()
         if !annotation.isEmpty { model.annotations.append(annotation) }
@@ -141,9 +158,11 @@ final class AnnotationCanvas: NSView, NSTextFieldDelegate {
     }
 }
 
-/// Tools, colors, undo, and the two ways to finish.
+/// Tools, sizes, colors, undo, and the two ways to finish.
 struct ScreenshotToolbar: View {
     let model: ScreenshotEditorModel
+    /// Color or size changed.
+    let restyle: () -> Void
     let undo: () -> Void
     let save: () -> Void
     let copy: () -> Void
@@ -163,8 +182,21 @@ struct ScreenshotToolbar: View {
                 .accessibilityLabel(tool.label)
             }
             divider
+            ForEach(AnnotationSize.allCases, id: \.self) { size in
+                Button { model.size = size; restyle() } label: {
+                    Circle()
+                        .fill(model.size == size ? Color.accentColor : Self.label.opacity(0.45))
+                        .frame(width: 4 + size.lineWidth, height: 4 + size.lineWidth)
+                        .frame(width: 20, height: 26)
+                        .contentShape(Rectangle())
+                }
+                .help(size.label)
+                .accessibilityLabel(size.label)
+                .accessibilityAddTraits(model.size == size ? .isSelected : [])
+            }
+            divider
             ForEach(ScreenshotEditorModel.colors, id: \.self) { color in
-                Button { model.color = color } label: {
+                Button { model.color = color; restyle() } label: {
                     Circle()
                         .fill(Color(nsColor: color))
                         .overlay(Circle().stroke(Self.label.opacity(0.25), lineWidth: 1))

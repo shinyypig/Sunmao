@@ -23,7 +23,7 @@ window.
 
 - A double click chooses it and finishes with `action: "copy"`.
 - A click chooses it and keeps it on screen with a toolbar: rectangle,
-  arrow, pen, text and pixelate, colors, undo, and the buttons Save and Copy.
+  arrow, pen, text and pixelate, three sizes, colors, undo, and the buttons Save and Copy.
 - A drag chooses a rectangle, within one display, and opens the same toolbar.
 - A right click goes back to choosing, or cancels while choosing. Escape
   cancels. Cancelling resolves with `null`.

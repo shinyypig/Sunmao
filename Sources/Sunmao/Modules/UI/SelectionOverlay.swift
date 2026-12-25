@@ -316,6 +316,7 @@ final class SelectionOverlay {
 
         let toolbar = ToolbarHostingView(rootView: ScreenshotToolbar(
             model: model,
+            restyle: { [weak canvas] in canvas?.restyleText() },
             undo: { [weak canvas] in canvas?.undo() },
             save: { [weak self] in self?.complete(.save) },
             copy: { [weak self] in self?.complete(.copy) }))

@@ -24,14 +24,52 @@ enum AnnotationTool: CaseIterable {
     }
 }
 
+/// How heavy an annotation is: one choice that means line width, text size
+/// or block size, depending on the tool.
+enum AnnotationSize: CaseIterable {
+    case small, medium, large
+
+    var label: String {
+        switch self {
+        case .small: "Small"
+        case .medium: "Medium"
+        case .large: "Large"
+        }
+    }
+
+    var lineWidth: CGFloat {
+        switch self {
+        case .small: 2
+        case .medium: 4
+        case .large: 8
+        }
+    }
+
+    var font: NSFont {
+        let size: CGFloat = switch self {
+        case .small: 14
+        case .medium: 20
+        case .large: 34
+        }
+        return .systemFont(ofSize: size, weight: .semibold)
+    }
+
+    /// Never so small that text could still be read.
+    var blockSize: CGFloat {
+        switch self {
+        case .small: 8
+        case .medium: 12
+        case .large: 20
+        }
+    }
+}
+
 /// Something drawn on a screenshot. Coordinates are points from the top left
 /// of the picture, so the same drawing serves the screen and the export.
 struct Annotation {
-    static let lineWidth: CGFloat = 3
-    static let font = NSFont.systemFont(ofSize: 18, weight: .semibold)
-
     let tool: AnnotationTool
     let color: NSColor
+    let size: AnnotationSize
     /// Pen: the whole path. Text: its top left corner. Otherwise start and end.
     var points: [CGPoint]
     var text = ""
@@ -47,8 +85,8 @@ struct Annotation {
     }
 
     /// Draws into the current graphics context, which must be flipped.
-    /// `pixelated` is the picture for `mosaic`, `size` the picture's size.
-    func draw(pixelated: NSImage?, size: CGSize) {
+    /// `pixelated` gives the picture in blocks of a size, for `mosaic`.
+    func draw(pixelated: (AnnotationSize) -> NSImage?) {
         guard let start = points.first, let end = points.last else { return }
         let rect = CGRect(
             x: min(start.x, end.x), y: min(start.y, end.y),
@@ -58,50 +96,53 @@ struct Annotation {
         switch tool {
         case .rectangle:
             let path = NSBezierPath(roundedRect: rect, xRadius: 2, yRadius: 2)
-            path.lineWidth = Self.lineWidth
+            path.lineWidth = size.lineWidth
             path.stroke()
         case .arrow:
-            Self.arrow(from: start, to: end).fill()
+            Self.arrow(from: start, to: end, width: size.lineWidth).fill()
         case .pen:
             let path = NSBezierPath()
             path.move(to: start)
             for point in points.dropFirst() { path.line(to: point) }
-            path.lineWidth = Self.lineWidth
+            path.lineWidth = size.lineWidth
             path.lineCapStyle = .round
             path.lineJoinStyle = .round
             path.stroke()
         case .text:
-            (text as NSString).draw(at: start, withAttributes: [.font: Self.font, .foregroundColor: color])
+            (text as NSString).draw(at: start, withAttributes: [.font: size.font, .foregroundColor: color])
         case .mosaic:
             NSGraphicsContext.saveGraphicsState()
             rect.clip()
             // Hard blocks, not a blur.
             NSGraphicsContext.current?.imageInterpolation = .none
-            pixelated?.draw(
-                in: CGRect(origin: .zero, size: size), from: .zero, operation: .sourceOver, fraction: 1,
+            let blocks = pixelated(size)
+            blocks?.draw(
+                in: CGRect(origin: .zero, size: blocks?.size ?? .zero), from: .zero, operation: .sourceOver, fraction: 1,
                 respectFlipped: true, hints: [.interpolation: NSImageInterpolation.none.rawValue])
             NSGraphicsContext.restoreGraphicsState()
         }
     }
 
     /// A shaft that widens towards a solid head.
-    private static func arrow(from start: CGPoint, to end: CGPoint) -> NSBezierPath {
+    private static func arrow(from start: CGPoint, to end: CGPoint, width: CGFloat) -> NSBezierPath {
         let length = max(hypot(end.x - start.x, end.y - start.y), 0.1)
         let along = CGPoint(x: (end.x - start.x) / length, y: (end.y - start.y) / length)
-        let head = min(18, length)
+        let head = min(8 + 3 * width, length)
+        // Half widths: of the head, and of the shaft where it meets the head.
+        let wing = head * 0.45, neck = width * 0.7
         func point(_ distance: CGFloat, _ side: CGFloat) -> CGPoint {
             CGPoint(
                 x: start.x + along.x * distance - along.y * side,
                 y: start.y + along.y * distance + along.x * side)
         }
         let path = NSBezierPath()
-        path.move(to: point(0, 0.8))
-        path.line(to: point(length - head * 0.85, 2.5))
-        path.line(to: point(length - head, 8))
+        path.move(to: point(0, neck * 0.3))
+        path.line(to: point(length - head * 0.85, neck))
+        path.line(to: point(length - head, wing))
         path.line(to: end)
-        path.line(to: point(length - head, -8))
-        path.line(to: point(length - head * 0.85, -2.5))
-        path.line(to: point(0, -0.8))
+        path.line(to: point(length - head, -wing))
+        path.line(to: point(length - head * 0.85, -neck))
+        path.line(to: point(0, -neck * 0.3))
         path.close()
         return path
     }
@@ -109,9 +150,9 @@ struct Annotation {
 
 /// Turns a captured picture and what was drawn on it into the final one.
 enum ScreenshotRenderer {
-    /// The picture reduced to blocks of about 10 points.
-    static func pixelated(_ image: CGImage, size: CGSize) -> NSImage? {
-        let width = max(Int(size.width / 10), 1), height = max(Int(size.height / 10), 1)
+    /// The picture reduced to blocks of about `block` points.
+    static func pixelated(_ image: CGImage, size: CGSize, block: CGFloat) -> NSImage? {
+        let width = max(Int(size.width / block), 1), height = max(Int(size.height / block), 1)
         guard let context = bitmap(width: width, height: height, like: image) else { return nil }
         context.interpolationQuality = .medium
         context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
@@ -127,10 +168,11 @@ enum ScreenshotRenderer {
         // From here on: points, origin top left, as on screen.
         context.translateBy(x: 0, y: CGFloat(image.height))
         context.scaleBy(x: CGFloat(image.width) / size.width, y: -CGFloat(image.height) / size.height)
-        let pixels = annotations.contains { $0.tool == .mosaic } ? pixelated(image, size: size) : nil
         NSGraphicsContext.saveGraphicsState()
         NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: true)
-        for annotation in annotations { annotation.draw(pixelated: pixels, size: size) }
+        for annotation in annotations {
+            annotation.draw(pixelated: { pixelated(image, size: size, block: $0.blockSize) })
+        }
         NSGraphicsContext.restoreGraphicsState()
         return context.makeImage()
     }
