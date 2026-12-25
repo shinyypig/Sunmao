@@ -397,9 +397,9 @@ private final class TouchMonitor {
         guard let sequence = finished else { return }
         let matching = subscribers.filter { $0.value.criteria.rejection(of: sequence) == nil }
 
-        // `defaults write <bundle id> gestureDebug -bool true` logs every
-        // touch sequence, to see why a tap was or was not recognized.
-        let debug = UserDefaults.standard.bool(forKey: "gestureDebug")
+        // Every touch, to see why a tap was or was not recognized. Far too
+        // many lines to write unless somebody is looking for them.
+        let debug = LogStore.level(for: "host") == .debug
         if debug {
             let criteria = subscribers.sorted { $0.key < $1.key }.map(\.value.criteria)
             LogStore.shared.log("host", .debug, "gesture: " + sequence.account(for: criteria))

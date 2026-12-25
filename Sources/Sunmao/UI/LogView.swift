@@ -11,12 +11,20 @@ struct LogView: View {
             LogTextView(entries: feed.entries, generation: feed.generation)
                 .overlay {
                     if feed.entries.isEmpty {
-                        Text("No Log Entries")
+                        Text(feed.level == .debug ? "No Log Entries" : "No Log Entries at This Level")
                             .foregroundStyle(.secondary)
                     }
                 }
             Divider()
             HStack {
+                Picker("Level", selection: Binding(get: { feed.level }, set: { feed.setLevel($0) })) {
+                    Text("Debug").tag(LogStore.Level.debug)
+                    Text("Info").tag(LogStore.Level.info)
+                    Text("Warnings").tag(LogStore.Level.warn)
+                    Text("Errors").tag(LogStore.Level.error)
+                }
+                .fixedSize()
+                .help("Shows this level and everything more serious. The log file has all of it.")
                 Button("Open Log File") { FileActions.openLog(for: source) }
                 Spacer()
                 Button("Copy All", action: copyAll)

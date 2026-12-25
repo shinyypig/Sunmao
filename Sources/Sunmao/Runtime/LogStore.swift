@@ -10,8 +10,29 @@ final class LogStore: @unchecked Sendable {
     /// Posted on the main queue after new entries arrive.
     static let didChange = Notification.Name("SunmaoLogStoreDidChange")
 
-    enum Level: String {
+    /// From least to most serious.
+    enum Level: String, CaseIterable, Comparable {
         case debug, info, warn, error
+
+        static func < (a: Level, b: Level) -> Bool {
+            allCases.firstIndex(of: a)! < allCases.firstIndex(of: b)!
+        }
+    }
+
+    private static let levelsKey = "logLevels"
+
+    /// The least serious level the user wants to see from a source. This is
+    /// for showing: everything logged is kept and written to the file. Code
+    /// whose debug lines are costly or many can ask first and not log them.
+    static func level(for source: String) -> Level {
+        let levels = UserDefaults.standard.dictionary(forKey: levelsKey) as? [String: String]
+        return levels?[source].flatMap(Level.init) ?? .info
+    }
+
+    static func setLevel(_ level: Level?, for source: String) {
+        var levels = UserDefaults.standard.dictionary(forKey: levelsKey) as? [String: String] ?? [:]
+        levels[source] = level?.rawValue
+        UserDefaults.standard.set(levels, forKey: levelsKey)
     }
 
     struct Entry: Identifiable {
@@ -26,7 +47,9 @@ final class LogStore: @unchecked Sendable {
     private var entries: [Entry] = []
     private var nextID = 0
     private var handles: [String: FileHandle] = [:]
+    /// Per source, so that a chatty one does not push out the others.
     private let capacity = 2000
+    private var counts: [String: Int] = [:]
     private let formatter: ISO8601DateFormatter = {
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
@@ -39,8 +62,10 @@ final class LogStore: @unchecked Sendable {
         queue.async { [self] in
             entries.append(Entry(id: nextID, date: date, source: source, level: level, message: message))
             nextID += 1
-            if entries.count > capacity {
-                entries.removeFirst(entries.count - capacity)
+            counts[source, default: 0] += 1
+            if counts[source]! > capacity, let oldest = entries.firstIndex(where: { $0.source == source }) {
+                entries.remove(at: oldest)
+                counts[source]! -= 1
             }
             let line = "\(formatter.string(from: date)) [\(level.rawValue)] \(message)\n"
             handle(for: source)?.write(Data(line.utf8))
@@ -62,6 +87,8 @@ final class LogStore: @unchecked Sendable {
     func forget(_ source: String) {
         queue.async { [self] in
             entries.removeAll { $0.source == source }
+            counts[source] = nil
+            LogStore.setLevel(nil, for: source)
             try? handles.removeValue(forKey: source)?.close()
             try? FileManager.default.removeItem(at: LogStore.fileURL(for: source))
             DispatchQueue.main.async {

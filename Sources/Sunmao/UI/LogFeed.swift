@@ -1,18 +1,20 @@
 import Foundation
 import Observation
 
-/// The log lines the log view shows: one source, minus what was cleared.
+/// The log lines the log view shows: one source, from the chosen level up,
+/// minus what was cleared.
 @MainActor
 @Observable
 final class LogFeed {
     private(set) var source = ""
     private(set) var entries: [LogStore.Entry] = []
+    private(set) var level = LogStore.Level.info
     /// Last entry hidden by Clear, per source. Clearing affects this view
     /// only, neither the log file nor the store.
     private var clearedThrough: [String: Int] = [:]
 
     /// Changes when the shown text must be rebuilt instead of appended to.
-    var generation: String { "\(source)/\(clearedThrough[source] ?? -1)" }
+    var generation: String { "\(source)/\(level.rawValue)/\(clearedThrough[source] ?? -1)" }
 
     /// Shows `source` and keeps up with new entries until cancelled.
     func follow(_ source: String) async {
@@ -27,12 +29,23 @@ final class LogFeed {
         defer { NotificationCenter.default.removeObserver(observer) }
 
         self.source = source
+        level = LogStore.level(for: source)
         entries = []
         refresh()
         for await _ in changes {
             refresh()
             try? await Task.sleep(for: .milliseconds(100))
         }
+    }
+
+    /// Remembered for this source.
+    func setLevel(_ level: LogStore.Level) {
+        LogStore.setLevel(level, for: source)
+        self.level = level
+        // Always, because lines can come and go between the same first and
+        // last one, which `refresh` would not notice.
+        entries = []
+        refresh()
     }
 
     func clear() {
@@ -44,7 +57,7 @@ final class LogFeed {
 
     private func refresh() {
         let latest = LogText.visible(
-            LogStore.shared.snapshot(source: source), clearedThrough: clearedThrough[source]
+            LogStore.shared.snapshot(source: source), from: level, clearedThrough: clearedThrough[source]
         )
         // Most notifications are about other sources.
         if latest.first?.id != entries.first?.id || latest.last?.id != entries.last?.id {
@@ -62,9 +75,10 @@ enum LogText {
         return formatter
     }()
 
-    static func visible(_ entries: [LogStore.Entry], clearedThrough: Int?) -> [LogStore.Entry] {
-        guard let clearedThrough else { return entries }
-        return entries.filter { $0.id > clearedThrough }
+    static func visible(
+        _ entries: [LogStore.Entry], from level: LogStore.Level, clearedThrough: Int?
+    ) -> [LogStore.Entry] {
+        entries.filter { $0.level >= level && $0.id > clearedThrough ?? -1 }
     }
 
     static func line(_ entry: LogStore.Entry) -> String {

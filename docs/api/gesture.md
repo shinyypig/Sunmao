@@ -61,9 +61,9 @@ There is no double-tap event: two quick taps call the callback twice.
 
 ## When taps are not recognized
 
-With `defaults write <Sunmao's bundle id> gestureDebug -bool true` Sunmao logs
-the measurements of every touch to `~/Library/Logs/Sunmao/host.log`, with the
-verdict for the limits in use:
+While the level of the Host Log in Sunmao's settings is set to Debug, Sunmao
+logs the measurements of every touch there and to
+`~/Library/Logs/Sunmao/host.log`, with the verdict for the limits in use:
 
 ```
 gesture: 3 finger(s), 820 ms, moved 2.1 mm, 95 frames: not a tap (longer than 700 ms)

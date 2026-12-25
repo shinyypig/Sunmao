@@ -149,7 +149,8 @@ Remove button in a plugin's overview deletes its settings, data and log too.
 3. Edit and save. The plugin reloads within a second.
 4. Read `~/Library/Logs/Sunmao/<id>.log`. Everything from `console`, every
    uncaught error with its line number, and every unhandled promise
-   rejection goes there.
+   rejection goes there. The level chosen in the settings only filters what
+   the window shows; the file always has every line the plugin logs.
 
 Check the log after every change. A plugin that fails to load shows an
 error state in the Plugins window and the reason in the log.
