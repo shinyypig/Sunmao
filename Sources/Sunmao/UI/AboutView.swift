@@ -8,9 +8,9 @@ struct AboutView: View {
 
     var body: some View {
         VStack(spacing: 10) {
-            Image(systemName: PluginIcon.defaultSymbol)
-                .font(.system(size: 52))
-                .foregroundStyle(.tint)
+            Image(nsImage: NSApp.applicationIconImage)
+                .resizable()
+                .frame(width: 112, height: 112)
                 .accessibilityHidden(true)
             Text(verbatim: "Sunmao 榫卯")
                 .font(.title.bold())

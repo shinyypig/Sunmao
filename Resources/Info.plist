@@ -11,6 +11,8 @@
 	</array>
 	<key>CFBundleExecutable</key>
 	<string>Sunmao</string>
+	<key>CFBundleIconFile</key>
+	<string>AppIcon</string>
 	<!-- Placeholder. Must be fixed before the first public release:
 	     macOS ties granted permissions to this ID plus the signing identity. -->
 	<key>CFBundleIdentifier</key>

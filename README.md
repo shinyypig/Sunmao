@@ -1,3 +1,5 @@
+<img src="docs/icon.png" width="96" alt="">
+
 # Sunmao 榫卯
 
 A native macOS menu bar host that holds system permissions once and runs

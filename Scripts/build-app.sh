@@ -28,6 +28,7 @@ cp "$BIN" "$APP/Contents/MacOS/Sunmao"
 cp "$ROOT/Resources/Info.plist" "$APP/Contents/Info.plist"
 mkdir -p "$APP/Contents/Resources"
 cp -R "$ROOT/Resources/"*.lproj "$APP/Contents/Resources/"
+cp "$ROOT/Resources/AppIcon.icns" "$APP/Contents/Resources/"
 
 # The build number is the number of commits.
 if BUILD="$(git rev-list --count HEAD 2>/dev/null)"; then
