@@ -25,6 +25,10 @@
 	<!-- Menu bar app: no Dock icon, no main menu. -->
 	<key>LSUIElement</key>
 	<true/>
+	<key>NSDesktopFolderUsageDescription</key>
+	<string>A plugin wants to save an image to your Desktop.</string>
+	<key>NSDownloadsFolderUsageDescription</key>
+	<string>A plugin wants to save an image to your Downloads folder.</string>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
 	<key>NSHumanReadableCopyright</key>

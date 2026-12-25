@@ -21,6 +21,10 @@ import JavaScriptCore
 /// - To call back into JavaScript from anywhere, use `PluginContext.call` or
 ///   `PluginContext.perform`.
 ///
+/// - Never make the main thread wait for a plugin queue, and avoid
+///   `DispatchQueue.main.sync` from a plugin queue where an asynchronous hop
+///   will do: the plugin queue holds the JavaScript lock while it waits.
+///
 /// ## Registering
 ///
 /// Add the type to `ModuleRegistry.all`.
@@ -118,30 +122,64 @@ final class PluginContext {
         in js: JSContext,
         _ start: (_ settle: @escaping (Result<Any?, Error>) -> Void) -> Void
     ) -> JSValue {
-        var resolve: JSValue?
-        var reject: JSValue?
-        let promise = JSValue(newPromiseIn: js) { resolveFunction, rejectFunction in
-            resolve = resolveFunction
-            reject = rejectFunction
-        }
+        // The resolve and reject functions stay in the context, so they are
+        // only ever touched and released on the plugin queue, whichever
+        // thread ends up dropping `settle`.
+        let id = storePromise(in: js)
         start { [weak self] result in
             self?.perform {
+                guard let self, let pending = self.takePromise(id) else { return }
                 switch result {
                 case .success(let value):
                     if let value {
-                        resolve?.call(withArguments: [value])
+                        pending.resolve?.call(withArguments: [value])
                     } else {
-                        resolve?.call(withArguments: [])
+                        pending.resolve?.call(withArguments: [])
                     }
                 case .failure(let error):
                     let jsError = JSValue(newErrorFromMessage: error.localizedDescription, in: js) as Any
-                    reject?.call(withArguments: [jsError])
+                    pending.reject?.call(withArguments: [jsError])
                 }
-                resolve = nil
-                reject = nil
             }
         }
-        return promise ?? JSValue(undefinedIn: js)
+        return pendingPromise(id) ?? JSValue(undefinedIn: js)
+    }
+
+    private struct PendingPromise {
+        var promise: JSValue?
+        var resolve: JSValue?
+        var reject: JSValue?
+    }
+
+    private var pendingPromises: [Int: PendingPromise] = [:]
+    private var nextPromiseID = 1
+
+    private func storePromise(in js: JSContext) -> Int {
+        var pending = PendingPromise()
+        pending.promise = JSValue(newPromiseIn: js) { resolve, reject in
+            pending.resolve = resolve
+            pending.reject = reject
+        }
+        let id = nextPromiseID
+        nextPromiseID += 1
+        pendingPromises[id] = pending
+        return id
+    }
+
+    private func pendingPromise(_ id: Int) -> JSValue? {
+        let promise = pendingPromises[id]?.promise
+        pendingPromises[id]?.promise = nil
+        return promise
+    }
+
+    private func takePromise(_ id: Int) -> PendingPromise? {
+        pendingPromises.removeValue(forKey: id)
+    }
+
+    /// Drops promises that will never settle. Called on the plugin queue
+    /// when the plugin is unloaded.
+    func dropPendingPromises() {
+        pendingPromises.removeAll()
     }
 
     // MARK: Used by the runtime

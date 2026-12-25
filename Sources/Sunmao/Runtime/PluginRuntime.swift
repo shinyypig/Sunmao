@@ -40,6 +40,7 @@ final class PluginRuntime {
             for module in modules { module.teardown() }
             modules.removeAll()
             context.images.removeAll()
+            context.dropPendingPromises()
             js = nil
         }
     }
@@ -64,6 +65,7 @@ final class PluginRuntime {
         }
 
         installExecutionLimit(in: js)
+        installRejectionLogging(in: js)
         installConsole(in: js)
         installTimers(in: js)
         installHostAPI(in: js)
@@ -139,6 +141,32 @@ final class PluginRuntime {
         }
         // The context outlives the JavaScript context: the runtime owns both.
         ExecutionLimit.arm(JSContextGetGroup(js.jsGlobalContextRef), Unmanaged.passUnretained(context).toOpaque())
+    }
+
+    // MARK: Unhandled rejections
+
+    /// Logs promise rejections nobody handles. Without this an `async`
+    /// function that throws fails without a trace, which is the most
+    /// confusing way for a plugin to not work. Uses a JavaScriptCore function
+    /// that is exported but declared only in a private header.
+    private func installRejectionLogging(in js: JSContext) {
+        typealias SetCallback = @convention(c) (
+            JSGlobalContextRef?, JSObjectRef?, UnsafeMutablePointer<JSValueRef?>?
+        ) -> Void
+        let defaultHandle = UnsafeMutableRawPointer(bitPattern: -2)  // RTLD_DEFAULT
+        guard let symbol = dlsym(defaultHandle, "JSGlobalContextSetUnhandledRejectionCallback") else { return }
+
+        let report: @convention(block) (JSValue?, JSValue?) -> Void = { [weak self] _, reason in
+            guard let self, let reason else { return }
+            var message = reason.toString() ?? "unknown reason"
+            if reason.isObject, let stack = reason.objectForKeyedSubscript("stack"),
+               stack.isString, !stack.toString().isEmpty {
+                message += "\n" + stack.toString()
+            }
+            self.context.log(.error, "Unhandled promise rejection: " + message)
+        }
+        guard let function = JSValue(object: report, in: js) else { return }
+        unsafeBitCast(symbol, to: SetCallback.self)(js.jsGlobalContextRef, function.jsValueRef, nil)
     }
 
     // MARK: console
