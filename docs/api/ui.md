@@ -87,11 +87,12 @@ their first 500 characters are shown and searched. The resolved item has the
 full text. Functions and class instances in `value` do not survive; pass an
 id and look the object up.
 
-## shelf({items, placeholder, onPin, onRemove, onClear}) -> Promise<{id, plain} | null>
+## shelf({items, placeholder, onChoose, onPin, onRemove, onClear}) -> Promise<{ids, plain} | null>
 
 Cards along the bottom of the screen, with search and filters by kind. Made for
-clipboard contents. Resolves with the `id` of the chosen card and whether it was
-chosen with Shift (`plain`), or with `null` when closed. Calling it while the
+clipboard contents. Resolves with the ids of the chosen cards, more than one if
+the user marked several, in the order they were marked, and whether they were
+chosen with Shift (`plain`); or with `null` when closed. Calling it while the
 shelf is open closes it, so a hot key can toggle it.
 
 Each item:
@@ -99,14 +100,19 @@ Each item:
 - `id`: string, required, unique
 - `kind`: `"text"`, `"image"` or `"files"`, required
 - `text`: shown and searched; `length`: characters of the full text, if longer
+- `imageText`: text in an image; searched, not shown
 - `files`: array of paths
 - `clip`: id of a clip from [`sunmao.clipboard.capture`](clipboard.md), for the
-  picture of an image; `width`, `height`: its size in pixels
+  picture of an image and for the preview; `width`, `height`: its size in pixels
 - `app`, `bundleId`: where it came from
 - `date`: milliseconds, as from `Date.now()`
 - `pinned`: boolean
 
-The shelf changes what it shows itself; the callbacks are for storing it:
+`onChoose({ids, plain})` adds a "Keep Open" button. While that is on, choices go
+to `onChoose` and the shelf stays; the promise resolves with `null` once it is
+closed. The keyboard is with the user's app then, so pasting works.
+
+The shelf changes what it shows itself; the other callbacks are for storing it:
 `onPin(id, pinned)`, `onRemove(id)`, and `onClear()` for everything not pinned.
 
 ```js
@@ -114,11 +120,17 @@ const choice = await sunmao.ui.shelf({
   items: [{ id: "1", kind: "text", text: "Hello", date: Date.now() }],
   onRemove: (id) => console.log("removed", id),
 });
-if (choice) console.log(choice.id, choice.plain);
+if (choice) console.log(choice.ids, choice.plain);
 ```
 
-A click or Return chooses, Command and a digit chooses one of the first nine, the
-left and right arrows move, typing searches, Escape or a click elsewhere closes.
+A click or Return chooses, Command-click marks several, Command and a digit
+chooses one of the first nine, the left and right arrows move, Space shows a
+preview, typing searches, Escape goes back a step or closes.
+
+## updateShelf(items)
+
+Shows other items in the plugin's open shelf, keeping search and selection. Does
+nothing if it is not open.
 
 ## pin(image, options?) -> {close()}
 

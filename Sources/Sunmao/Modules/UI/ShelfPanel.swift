@@ -7,12 +7,17 @@ import SwiftUI
 @MainActor
 final class ShelfPanel: NSObject, NSWindowDelegate {
     struct Choice {
-        let id: String
+        /// More than one if several were marked, in that order.
+        let ids: [String]
         let plain: Bool
     }
 
     private static var current: ShelfPanel?
 
+    private let preview = ShelfPreview()
+    private var isPreviewing = false
+    /// Gets the choices made while the shelf stays open.
+    private let chosen: ((Choice) -> Void)?
     private let owner: UUID
     private let model: ShelfModel
     private let panel = ShelfKeyPanel(
@@ -23,14 +28,15 @@ final class ShelfPanel: NSObject, NSWindowDelegate {
     /// Opens the shelf, or closes the one that is open: pressing the hot key
     /// again puts it away.
     static func open(
-        model: ShelfModel, placeholder: String, owner: UUID, completion: @escaping (Choice?) -> Void
+        model: ShelfModel, placeholder: String, owner: UUID, chosen: ((Choice) -> Void)? = nil,
+        completion: @escaping (Choice?) -> Void
     ) {
         if let current {
             current.close(nil, returnsFocus: true)
             return completion(nil)
         }
         guard let screen = NSScreen.withPointer else { return completion(nil) }
-        let shelf = ShelfPanel(model: model, owner: owner, completion: completion)
+        let shelf = ShelfPanel(model: model, owner: owner, chosen: chosen, completion: completion)
         current = shelf
         shelf.show(on: screen, placeholder: placeholder)
     }
@@ -40,7 +46,16 @@ final class ShelfPanel: NSObject, NSWindowDelegate {
         current.close(nil, returnsFocus: true)
     }
 
-    private init(model: ShelfModel, owner: UUID, completion: @escaping (Choice?) -> Void) {
+    /// Shows other items if `owner`'s shelf is open.
+    static func update(_ items: [ShelfItem], owner: UUID) {
+        guard let current, current.owner == owner else { return }
+        current.model.update(items)
+    }
+
+    private init(
+        model: ShelfModel, owner: UUID, chosen: ((Choice) -> Void)?, completion: @escaping (Choice?) -> Void
+    ) {
+        self.chosen = chosen
         self.model = model
         self.owner = owner
         self.completion = completion
@@ -53,9 +68,11 @@ final class ShelfPanel: NSObject, NSWindowDelegate {
             x: screen.frame.minX + margin, y: screen.frame.minY + margin,
             width: screen.frame.width - 2 * margin, height: ShelfView.height)
         let content = NSVisualEffectView.rounded(material: .hudWindow, radius: 20)
-        let hosting = NSHostingView(rootView: ShelfView(model: model, placeholder: placeholder) { [weak self] id, plain in
-            self?.close(Choice(id: id, plain: plain), returnsFocus: true)
-        })
+        let hosting = ShelfHostingView(rootView: ShelfView(
+            model: model, placeholder: placeholder,
+            choose: { [weak self] ids, plain in self?.choose(ids, plain: plain) },
+            keepOpen: { [weak self] in self?.keepOpen($0) }))
+        model.selectionChanged = { [weak self] in self?.showPreview() }
         hosting.sizingOptions = []
         hosting.autoresizingMask = [.width, .height]
         content.frame = CGRect(origin: .zero, size: frame.size)
@@ -92,11 +109,64 @@ final class ShelfPanel: NSObject, NSWindowDelegate {
         return nil
     }
 
+    // MARK: Choosing
+
+    private func choose(_ ids: [String], plain: Bool) {
+        guard !ids.isEmpty else { return }
+        let choice = Choice(ids: ids, plain: plain)
+        guard model.staysOpen, let chosen else { return close(choice, returnsFocus: true) }
+        model.clearMarks()
+        if releaseKeyboard() {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { chosen(choice) }
+        } else {
+            chosen(choice)
+        }
+    }
+
+    /// While it stays open, the keyboard belongs to the user's app, or there
+    /// would be nowhere to paste. A click on a card leaves it there; only the
+    /// search field takes it.
+    private func keepOpen(_ stays: Bool) {
+        model.staysOpen = stays
+        panel.becomesKeyOnlyIfNeeded = stays
+        panel.canBeDragged = stays
+        if stays {
+            releaseKeyboard()
+        } else {
+            panel.makeKey()
+        }
+    }
+
+    /// The only way to give up the keyboard without activating another app is
+    /// to leave the screen for a moment. Returns whether there was a need.
+    @discardableResult
+    private func releaseKeyboard() -> Bool {
+        guard panel.isKeyWindow else { return false }
+        setPreviewing(false)
+        panel.orderOut(nil)
+        panel.orderFrontRegardless()
+        return true
+    }
+
+    // MARK: Preview
+
+    private func setPreviewing(_ previewing: Bool) {
+        isPreviewing = previewing
+        if previewing { showPreview() } else { preview.hide() }
+    }
+
+    private func showPreview() {
+        guard isPreviewing else { return }
+        guard let item = model.visible.first(where: { $0.id == model.selection }) else { return setPreviewing(false) }
+        preview.show(item, clips: model.clips, above: panel)
+    }
+
     private func close(_ choice: Choice?, returnsFocus: Bool) {
         // Ordering out resigns key, which ends up here again.
         guard let completion else { return }
         self.completion = nil
         if Self.current === self { Self.current = nil }
+        setPreviewing(false)
         panel.orderOut(nil)
         // Normally Sunmao never became active. If it did, step back.
         if returnsFocus, NSApp.isActive, let previousApp, previousApp != .current, !previousApp.isTerminated {
@@ -108,7 +178,7 @@ final class ShelfPanel: NSObject, NSWindowDelegate {
     }
 
     func windowDidResignKey(_ notification: Notification) {
-        close(nil, returnsFocus: false)
+        if !model.staysOpen { close(nil, returnsFocus: false) }
     }
 
     /// Whether the key was used; otherwise it goes to the search field.
@@ -116,7 +186,7 @@ final class ShelfPanel: NSObject, NSWindowDelegate {
         let modifiers = event.modifierFlags.intersection([.command, .shift, .option, .control])
         if modifiers == .command, let digit = event.charactersIgnoringModifiers.flatMap(Int.init), (1...9).contains(digit) {
             guard model.visible.indices.contains(digit - 1) else { return true }
-            close(Choice(id: model.visible[digit - 1].id, plain: false), returnsFocus: true)
+            choose([model.visible[digit - 1].id], plain: false)
             return true
         }
         guard modifiers.isEmpty || modifiers == .shift else { return false }
@@ -124,10 +194,17 @@ final class ShelfPanel: NSObject, NSWindowDelegate {
         case 123: model.move(by: -1)
         case 124: model.move(by: 1)
         case 36, 76:
-            if let id = model.selection {
-                close(Choice(id: id, plain: modifiers == .shift), returnsFocus: true)
+            choose(model.chosen, plain: modifiers == .shift)
+        case 49 where !model.isTyping && modifiers.isEmpty: setPreviewing(!isPreviewing)
+        case 53:
+            // One step back at a time.
+            if isPreviewing {
+                setPreviewing(false)
+            } else if !model.marks.isEmpty {
+                model.clearMarks()
+            } else {
+                close(nil, returnsFocus: true)
             }
-        case 53: close(nil, returnsFocus: true)
         case 48, 125, 126: break
         default: return false
         }
@@ -135,7 +212,13 @@ final class ShelfPanel: NSObject, NSWindowDelegate {
     }
 }
 
-private final class ShelfKeyPanel: NSPanel {
+/// The first click counts although the shelf is not the key window.
+private final class ShelfHostingView: NSHostingView<ShelfView> {
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+}
+
+final class ShelfKeyPanel: NSPanel {
+    var canBeDragged = false
     var handleKey: ((NSEvent) -> Bool)?
 
     override var canBecomeKey: Bool { true }

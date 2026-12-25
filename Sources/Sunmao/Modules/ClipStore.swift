@@ -71,6 +71,19 @@ struct ClipStore {
         })
     }
 
+    /// Several clips as one: texts line by line and without formatting, files
+    /// as one selection. Nil if they do not go together.
+    static func combined(_ all: [Contents]) -> Contents? {
+        guard all.count > 1 else { return all.first }
+        if all.allSatisfy({ $0.kind == .text }) {
+            let text = all.map { $0.text ?? "" }.joined(separator: "\n")
+            return Contents(
+                kind: .text, items: [[NSPasteboard.PasteboardType.string.rawValue: Data(text.utf8)]], text: text)
+        }
+        guard all.allSatisfy({ $0.kind == .files }) else { return nil }
+        return Contents(kind: .files, items: all.flatMap(\.items), text: nil, files: all.flatMap(\.files))
+    }
+
     // MARK: Files, on the plugin queue
 
     /// Returns the description for JavaScript, or nil if it is too large.

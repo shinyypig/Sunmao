@@ -9,6 +9,8 @@ struct ShelfItem: Identifiable {
     let kind: Kind
     var text = ""
     var files: [String] = []
+    /// Text recognized in an image. Searched, but not shown.
+    var imageText: String?
     /// Where the picture of an image comes from, see `ClipStore`.
     var clip: String?
     var width: Int?
@@ -48,28 +50,60 @@ final class ShelfModel {
     private(set) var items: [ShelfItem]
     /// What is shown, in the order given: the most recent first.
     private(set) var visible: [ShelfItem] = []
-    private(set) var selection: String?
+    private(set) var selection: String? { didSet { if selection != oldValue { selectionChanged?() } } }
+    /// Cards marked to be chosen together, in the order they were marked.
+    private(set) var marks: [String] = []
+    /// Stays open when something is chosen.
+    var staysOpen = false
+    /// Whether the shelf offers to stay open.
+    let canStayOpen: Bool
     private(set) var thumbnails: [String: NSImage] = [:]
     var hovered: String?
     /// The first click on Clear only asks.
     private(set) var confirmsClear = false
 
-    var query = "" { didSet { if query != oldValue { refresh(selectFirst: true) } } }
+    var query = "" {
+        didSet {
+            guard query != oldValue else { return }
+            isTyping = !query.isEmpty
+            refresh(selectFirst: true)
+        }
+    }
     var filter = Filter.all { didSet { if filter != oldValue { refresh(selectFirst: true) } } }
 
-    @ObservationIgnored private let keys: [String: String]
-    @ObservationIgnored private let clips: ClipStore
+    @ObservationIgnored private var keys: [String: String] = [:]
+    @ObservationIgnored let clips: ClipStore
+    @ObservationIgnored var selectionChanged: (() -> Void)?
+    /// The last key typed text into the search field.
+    @ObservationIgnored private(set) var isTyping = false
     @ObservationIgnored private var loading: Set<String> = []
     @ObservationIgnored private let changed: (Change) -> Void
 
-    init(items: [ShelfItem], clips: ClipStore, changed: @escaping (Change) -> Void) {
+    init(
+        items: [ShelfItem], clips: ClipStore, canStayOpen: Bool = false, changed: @escaping (Change) -> Void
+    ) {
         self.items = items
         self.clips = clips
+        self.canStayOpen = canStayOpen
         self.changed = changed
-        keys = Dictionary(items.map { item in
-            (item.id, Self.key(([item.text, item.app ?? ""] + item.files).joined(separator: "\n")))
-        }, uniquingKeysWith: { first, _ in first })
+        makeKeys()
         refresh(selectFirst: true)
+    }
+
+    /// Takes new contents while open, for example something just copied.
+    func update(_ items: [ShelfItem]) {
+        self.items = items
+        makeKeys()
+        let ids = Set(items.map(\.id))
+        marks.removeAll { !ids.contains($0) }
+        refresh(selectFirst: false)
+    }
+
+    private func makeKeys() {
+        keys = Dictionary(items.map { item in
+            let parts = [item.text, item.imageText ?? "", item.app ?? ""] + item.files
+            return (item.id, Self.key(parts.joined(separator: "\n")))
+        }, uniquingKeysWith: { first, _ in first })
     }
 
     /// Case, accents and full-width forms do not matter when searching.
@@ -94,9 +128,20 @@ final class ShelfModel {
 
     func move(by offset: Int) {
         guard !visible.isEmpty else { return }
+        isTyping = false
         let position = visible.firstIndex { $0.id == selection } ?? 0
         selection = visible[min(max(position + offset, 0), visible.count - 1)].id
     }
+
+    func toggleMark(_ id: String) {
+        if let index = marks.firstIndex(of: id) { marks.remove(at: index) } else { marks.append(id) }
+        selection = id
+    }
+
+    func clearMarks() { marks.removeAll() }
+
+    /// What Return chooses.
+    var chosen: [String] { marks.isEmpty ? [selection].compactMap { $0 } : marks }
 
     func togglePin(_ id: String) {
         guard let index = items.firstIndex(where: { $0.id == id }) else { return }
@@ -107,6 +152,7 @@ final class ShelfModel {
 
     func remove(_ id: String) {
         items.removeAll { $0.id == id }
+        marks.removeAll { $0 == id }
         changed(.remove(id))
         refresh(selectFirst: false)
     }
@@ -118,6 +164,7 @@ final class ShelfModel {
             return
         }
         items.removeAll { !$0.isPinned }
+        marks.removeAll { id in !items.contains { $0.id == id } }
         changed(.clear)
         refresh(selectFirst: true)
     }

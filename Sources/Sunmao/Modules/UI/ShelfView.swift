@@ -7,7 +7,8 @@ struct ShelfView: View {
 
     @Bindable var model: ShelfModel
     let placeholder: String
-    let choose: (String, _ plain: Bool) -> Void
+    let choose: ([String], _ plain: Bool) -> Void
+    let keepOpen: (Bool) -> Void
 
     static let label = Color(nsColor: .labelColor)
     static let secondary = Color(nsColor: .secondaryLabelColor)
@@ -53,7 +54,32 @@ struct ShelfView: View {
                     .accessibilityAddTraits(isSelected ? .isSelected : [])
                 }
             }
-            Spacer()
+            // The empty part of the bar moves a shelf that stays open.
+            WindowDragArea().frame(maxWidth: .infinity, maxHeight: 30)
+            if !model.marks.isEmpty {
+                Button { choose(model.marks, NSEvent.modifierFlags.contains(.shift)) } label: {
+                    Text(model.marks.count == 1 ? "Paste 1 Item" : "Paste \(model.marks.count) Items")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 11)
+                        .frame(height: 26)
+                        .background(Color.accentColor, in: Capsule())
+                        .contentShape(Capsule())
+                }
+            }
+            if model.canStayOpen {
+                Button { keepOpen(!model.staysOpen) } label: {
+                    Label("Keep Open", systemImage: model.staysOpen ? "pin.fill" : "pin")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(model.staysOpen ? .white : Self.secondary)
+                        .padding(.horizontal, 11)
+                        .frame(height: 26)
+                        .background(model.staysOpen ? Color.orange : .clear, in: Capsule())
+                        .contentShape(Capsule())
+                }
+                .help("Stay open after pasting. Drag the empty part of this bar to move it.")
+                .accessibilityAddTraits(model.staysOpen ? .isSelected : [])
+            }
             Button(action: model.clear) {
                 Text(model.confirmsClear ? "Delete all but pinned?" : "Clear")
                     .font(.system(size: 12, weight: .medium))
@@ -75,10 +101,19 @@ struct ShelfView: View {
                         ShelfCard(
                             item: item, number: index < 9 ? index + 1 : nil,
                             isSelected: model.selection == item.id, isHovered: model.hovered == item.id,
+                            mark: model.marks.firstIndex(of: item.id).map { $0 + 1 },
                             thumbnail: model.thumbnails[item.id],
                             pin: { model.togglePin(item.id) }, remove: { model.remove(item.id) }
                         )
-                        .onTapGesture { choose(item.id, NSEvent.modifierFlags.contains(.shift)) }
+                        .onTapGesture {
+                            let modifiers = NSEvent.modifierFlags
+                            // Once some are marked, clicks go on marking.
+                            if modifiers.contains(.command) || !model.marks.isEmpty {
+                                model.toggleMark(item.id)
+                            } else {
+                                choose([item.id], modifiers.contains(.shift))
+                            }
+                        }
                         .onHover { inside in
                             if inside { model.hovered = item.id } else if model.hovered == item.id { model.hovered = nil }
                         }
@@ -101,6 +136,8 @@ private struct ShelfCard: View {
     let number: Int?
     let isSelected: Bool
     let isHovered: Bool
+    /// Its place among the marked ones.
+    let mark: Int?
     let thumbnail: NSImage?
     let pin: () -> Void
     let remove: () -> Void
@@ -119,6 +156,16 @@ private struct ShelfCard: View {
         .background(Color(nsColor: .controlBackgroundColor).opacity(0.85), in: shape)
         .overlay(shape.strokeBorder(
             isSelected ? Color.accentColor : ShelfView.label.opacity(0.12), lineWidth: isSelected ? 3 : 1))
+        .overlay(alignment: .bottomTrailing) {
+            if let mark {
+                Text("\(mark)")
+                    .font(.system(size: 13, weight: .bold).monospacedDigit())
+                    .foregroundStyle(.white)
+                    .frame(minWidth: 26, minHeight: 26)
+                    .background(Color.accentColor, in: Capsule())
+                    .padding(8)
+            }
+        }
         .contentShape(shape)
         .accessibilityElement(children: .combine)
     }
@@ -194,7 +241,10 @@ private struct ShelfCard: View {
             Text([detail, age].compactMap { $0 }.joined(separator: " · "))
                 .lineLimit(1)
             Spacer(minLength: 2)
-            if let number { Text("⌘\(number)") }
+            if item.imageText?.isEmpty == false {
+                Image(systemName: "text.viewfinder").help("Contains text. Hold Shift while choosing to paste it.")
+            }
+            if let number, mark == nil { Text("⌘\(number)") }
         }
         .font(.system(size: 10).monospacedDigit())
         .foregroundStyle(ShelfView.secondary)
@@ -236,6 +286,19 @@ private enum AppIcons {
         cache[bundleId] = icon
         return icon
     }
+}
+
+/// Moves the window when dragged.
+private struct WindowDragArea: NSViewRepresentable {
+    final class DragView: NSView {
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+        override func mouseDown(with event: NSEvent) {
+            if (window as? ShelfKeyPanel)?.canBeDragged == true { window?.performDrag(with: event) }
+        }
+    }
+
+    func makeNSView(context: Context) -> DragView { DragView() }
+    func updateNSView(_ view: DragView, context: Context) {}
 }
 
 /// An AppKit field, because the panel has to find it to give it the keyboard.

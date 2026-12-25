@@ -10,7 +10,8 @@ import UniformTypeIdentifiers
 ///     sunmao.clipboard.writeImage(image)
 ///     sunmao.clipboard.onChange(callback)  -> unsubscribe
 ///     sunmao.clipboard.capture()           -> clip | null
-///     sunmao.clipboard.restore(clipId, {plain})
+///     sunmao.clipboard.restore(clipId | clipIds, {plain})
+///     sunmao.clipboard.clipImage(clipId)   -> image
 ///     sunmao.clipboard.keepClips(clipIds)
 ///
 /// Reads and writes return a result, so they wait for the main queue. That
@@ -80,11 +81,26 @@ final class ClipboardModule: HostModule {
         }
 
         namespace.setFunction("restore") { [unowned self] arguments in
-            let id = try arguments.string(at: 0, "clipId")
+            var ids = arguments.value(at: 0)?.isArray == true ? arguments[0].toArray() as? [String] ?? [] : []
+            if ids.isEmpty { ids = [try arguments.string(at: 0, "clipId")] }
             let plain = arguments.value(at: 1)?.objectForKeyedSubscript("plain")?.toBool() ?? false
-            guard let contents = clips.contents(id) else { throw PluginError("there is no clip with this id") }
+            let all = try ids.map { id in
+                guard let contents = clips.contents(id) else { throw PluginError("there is no clip with this id") }
+                return contents
+            }
+            guard let contents = ClipStore.combined(all) else {
+                throw PluginError("only texts, or only files, can be put on the clipboard together")
+            }
             try self.write { ClipStore.write(contents, plain: plain, to: $0) }
             return nil
+        }
+
+        namespace.setFunction("clipImage") { [unowned self] arguments in
+            let contents = clips.contents(try arguments.string(at: 0, "clipId"))
+            guard let data = contents?.items.first?[NSPasteboard.PasteboardType.png.rawValue],
+                  let (image, scale) = ImageFile.decode(data)
+            else { throw PluginError("there is no image clip with this id") }
+            return self.context.images.add(image, scale: scale ?? 1)
         }
 
         namespace.setFunction("keepClips") { arguments in

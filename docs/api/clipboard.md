@@ -104,10 +104,20 @@ sunmao.clipboard.onChange(() => {
 
 ## restore(clipId, {plain = false})
 
-Puts a clip back on the clipboard. `plain` drops the formatting of a text, and
+Puts a clip back on the clipboard. Instead of one id, an array of them puts
+several clips on it together: texts joined by line breaks, without formatting,
+or files as one selection. `plain` drops the formatting of a text, and
 turns files into their paths. Not reported to the plugin's own `onChange`.
 
-Throws `there is no clip with this id`.
+Throws `there is no clip with this id` and `only texts, or only files, can be
+put on the clipboard together`.
+
+## clipImage(clipId) -> image
+
+An [image handle](image.md) for an image clip, for example for
+[`sunmao.ocr`](ocr.md). Release it when done.
+
+Throws `there is no image clip with this id`.
 
 ## keepClips(clipIds)
 

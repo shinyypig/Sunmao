@@ -1,7 +1,7 @@
 {
   "id": "clipboard-history",
   "name": "Clipboard History",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "apiVersion": 1,
   "description": "Remembers the texts, images and files you copied. A hot key shows them as cards; click one to paste it.",
   "icon": "doc.on.clipboard",
@@ -9,6 +9,7 @@
     "clipboard",
     "hotkey",
     "input",
+    "ocr",
     "ui"
   ],
   "settings": [
@@ -41,6 +42,42 @@
       "min": 1,
       "max": 1000,
       "step": 50
+    },
+    {
+      "key": "keepDays",
+      "type": "select",
+      "title": "Keep for",
+      "description": "Pinned items stay. Others are deleted within an hour after their time is up.",
+      "options": [
+        {
+          "value": 1,
+          "title": "1 day"
+        },
+        {
+          "value": 7,
+          "title": "7 days"
+        },
+        {
+          "value": 30,
+          "title": "30 days"
+        },
+        {
+          "value": 90,
+          "title": "90 days"
+        },
+        {
+          "value": 0,
+          "title": "Forever"
+        }
+      ],
+      "default": 30
+    },
+    {
+      "key": "readImages",
+      "type": "toggle",
+      "title": "Recognize text in images",
+      "description": "Finds images by the text in them, on this Mac only. Hold Shift while choosing an image to paste its text.",
+      "default": true
     },
     {
       "key": "ignoredApps",
