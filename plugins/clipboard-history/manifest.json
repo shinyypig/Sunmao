@@ -1,7 +1,7 @@
 {
   "id": "clipboard-history",
   "name": "Clipboard History",
-  "version": "2.1.0",
+  "version": "2.1.1",
   "apiVersion": 1,
   "description": "Remembers the texts, images and files you copied. A hot key shows them as cards; click one to paste it.",
   "icon": "doc.on.clipboard",

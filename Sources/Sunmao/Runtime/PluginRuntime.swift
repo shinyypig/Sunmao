@@ -221,7 +221,7 @@ final class PluginRuntime {
         global.setFunction("setInterval") { [unowned self] arguments in
             let callback = try arguments.function(at: 0, "callback")
             let interval = arguments.value(at: 1)?.toDouble() ?? 0
-            return self.schedule(callback, milliseconds: max(interval, 10), repeats: true)
+            return self.schedule(callback, milliseconds: interval, repeats: true)
         }
         let clear: ([JSValue]) throws -> Any? = { [unowned self] arguments in
             if let id = arguments.value(at: 0)?.toInt32(), let timer = self.timers.removeValue(forKey: Int(id)) {
@@ -233,21 +233,33 @@ final class PluginRuntime {
         global.setFunction("clearInterval", clear)
     }
 
+    /// A year. Dispatch traps on intervals it cannot count in nanoseconds,
+    /// and a plugin may well say "never" with a huge number.
+    private static let maxDelay: Double = 365 * 24 * 60 * 60
+
     private func schedule(_ callback: JSValue, milliseconds: Double, repeats: Bool) -> Int {
         let id = nextTimerID
         nextTimerID += 1
 
-        let delay = max(milliseconds.isFinite ? milliseconds : 0, 0) / 1000
+        // NaN, from a calculation gone wrong, counts as 0 like in browsers.
+        let seconds = (milliseconds.isNaN ? 0 : milliseconds) / 1000
+        let delay = min(max(seconds, repeats ? 0.01 : 0), Self.maxDelay)
         // The source fires on a global queue and hops to the plugin queue
         // through `perform`, so timer callbacks are covered by the watchdog.
+        // By the wall clock, so that time asleep counts.
         let timer = DispatchSource.makeTimerSource(queue: .global(qos: .utility))
         if repeats {
-            timer.schedule(deadline: .now() + delay, repeating: delay)
+            timer.schedule(wallDeadline: .now() + delay, repeating: delay)
         } else {
-            timer.schedule(deadline: .now() + delay)
+            timer.schedule(wallDeadline: .now() + delay)
         }
+        // Set while a call is on its way, so that calls slower than their
+        // interval are left out instead of piling up.
+        let pending = PendingFlag()
         timer.setEventHandler { [weak self] in
+            guard pending.set() else { return }
             self?.context.perform {
+                pending.clear()
                 guard let self, self.timers[id] != nil else { return }
                 if !repeats {
                     self.timers.removeValue(forKey: id)?.cancel()
@@ -258,6 +270,23 @@ final class PluginRuntime {
         timers[id] = timer
         timer.resume()
         return id
+    }
+
+    private final class PendingFlag: @unchecked Sendable {
+        private let lock = NSLock()
+        private var isSet = false
+
+        /// False if it was set already.
+        func set() -> Bool {
+            lock.lock(); defer { lock.unlock() }
+            defer { isSet = true }
+            return !isSet
+        }
+
+        func clear() {
+            lock.lock(); defer { lock.unlock() }
+            isSet = false
+        }
     }
 
     // MARK: Errors

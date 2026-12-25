@@ -50,7 +50,7 @@ final class SelectionOverlay {
             [.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
         let overlay = SelectionOverlay(
             grabber: grabber,
-            candidates: candidates(from: info, ownPID: ProcessInfo.processInfo.processIdentifier),
+            candidates: candidates(from: info),
             edits: edits, completion: completion)
         current = overlay
         overlay.show()
@@ -64,13 +64,13 @@ final class SelectionOverlay {
     // MARK: Pure logic
 
     /// The windows worth offering, front to back as the system lists them:
-    /// ordinary application windows that are visible and not tiny.
-    nonisolated static func candidates(from info: [[String: Any]], ownPID: pid_t) -> [Candidate] {
+    /// ordinary application windows that are visible and not tiny. Sunmao's own
+    /// settings window counts; the overlay is not up yet when they are listed.
+    nonisolated static func candidates(from info: [[String: Any]]) -> [Candidate] {
         info.compactMap { window in
             func number(_ key: CFString) -> NSNumber? { window[key as String] as? NSNumber }
             guard number(kCGWindowLayer)?.intValue == 0,
                   (number(kCGWindowAlpha)?.doubleValue ?? 1) > 0.01,
-                  number(kCGWindowOwnerPID)?.int32Value != ownPID,
                   let id = number(kCGWindowNumber)?.uint32Value,
                   let bounds = window[kCGWindowBounds as String] as? NSDictionary,
                   let frame = CGRect(dictionaryRepresentation: bounds),
@@ -122,6 +122,8 @@ final class SelectionOverlay {
     private var chosenAt: TimeInterval = 0
     private var image: CGImage?
     private var copiesWhenLoaded = false
+    /// Counts the choices, to tell a picture that comes too late.
+    private var choices = 0
     private(set) var model = ScreenshotEditorModel()
     private var imageView: NSImageView?
     private(set) var canvas: AnnotationCanvas?
@@ -266,9 +268,11 @@ final class SelectionOverlay {
     private func choose(_ window: Candidate) {
         chosen = (window.frame, true)
         stage = .loading
+        choices += 1
+        let choice = choices
         Task { @MainActor in
             let picture = await grabber.window(window.id)
-            guard stage == .loading, completion != nil else { return }
+            guard stage == .loading, choice == choices, completion != nil else { return }
             // The window may have closed since the screen was frozen.
             if picture == nil, let display { chosen = (window.frame.intersection(display.frame), false) }
             loaded(picture ?? display?.crop(window.frame))

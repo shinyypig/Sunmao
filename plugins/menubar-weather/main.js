@@ -3,6 +3,9 @@
 
 // Editing the settings causes several changes in a row: wait for a pause.
 const SETTLE_DELAY = 500;
+// After a failure. Most likely the network is not there yet, so waiting for the
+// whole interval would be too long.
+const RETRY_DELAY = 60 * 1000;
 
 const item = sunmao.ui.statusItem({
   title: "–°",
@@ -34,14 +37,18 @@ async function refresh() {
   refreshIn(sunmao.settings.get("interval") * 60 * 1000);
   const started = current;
   let changes;
+  let failed = false;
   try {
     changes = await load();
   } catch (error) {
     // Keep showing the last temperature; the menu says it is stale.
     console.warn("refresh failed:", error.message);
+    failed = true;
     changes = { menu: menu(sunmao.translate("refresh failed: {reason}", { reason: error.message })) };
   }
-  if (started === current) item.update(changes);
+  if (started !== current) return;
+  item.update(changes);
+  if (failed) refreshIn(RETRY_DELAY);
 }
 
 async function load() {
@@ -60,7 +67,7 @@ async function load() {
   const time = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
   return {
     title: `${Math.round(temperature)}°`,
-    menu: menu(`${temperature} ${symbol}, updated ${time}`),
+    menu: menu(sunmao.translate("{temperature}, updated {time}", { temperature: `${temperature} ${symbol}`, time })),
   };
 }
 

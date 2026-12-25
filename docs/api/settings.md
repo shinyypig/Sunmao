@@ -208,4 +208,5 @@ does not touch the settings. They survive reloads and updates of the plugin.
 - A stored value that no longer fits the manifest, such as an option that was
   removed, is ignored and the default is used.
 - Renaming a `key` loses the user's choice.
-- The file is plain text. There is no type for passwords.
+- The file is plain text. Only `secret` settings are kept elsewhere, in the
+  keychain.

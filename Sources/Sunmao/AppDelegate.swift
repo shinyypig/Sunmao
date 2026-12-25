@@ -43,13 +43,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func makeMainMenu() {
-        NSApp.mainMenu = MainMenu.make(target: self, showPlugins: #selector(showPlugins(_:)))
+        NSApp.mainMenu = MainMenu.make(target: self, showPlugins: #selector(showPlugins(_:)), quit: #selector(quit(_:)))
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        plugins.stopAll()
     }
 
     /// Opening the app again is a way in when the menu bar item is hidden.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
         showPlugins(nil)
         return false
+    }
+
+    /// Command-Q. While a panel over another app has the keyboard, such as the
+    /// clipboard shelf, the user means that app or nothing, not Sunmao.
+    @objc private func quit(_ sender: Any?) {
+        if let panel = NSApp.keyWindow as? NSPanel, panel.styleMask.contains(.nonactivatingPanel) { return }
+        NSApp.terminate(sender)
     }
 
     @objc private func showPlugins(_ sender: Any?) {

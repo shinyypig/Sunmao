@@ -28,17 +28,17 @@ function importOldHistory() {
 }
 
 function save(changed) {
+  sunmao.storage.set("entries", changed);
   entries = changed;
-  sunmao.storage.set("entries", entries);
   sunmao.clipboard.keepClips(entries.map((entry) => entry.id));
 }
 
 // What the settings allow to keep. Pinned entries always stay and do not count.
-function current() {
+function current(list = entries) {
   const days = sunmao.settings.get("keepDays"); // 0: forever
   const oldest = days > 0 ? Date.now() - days * DAY : 0;
   let room = sunmao.settings.get("maxItems");
-  return entries.filter((entry) => entry.pinned || (entry.date >= oldest && room-- > 0));
+  return list.filter((entry) => entry.pinned || (entry.date >= oldest && room-- > 0));
 }
 
 const cards = () => current().map((entry) => ({ ...entry, clip: entry.id }));
@@ -70,8 +70,7 @@ function remember() {
     pinned: same?.pinned ?? false,
     imageText: same?.imageText,
   };
-  entries = [entry, ...entries.filter((other) => other !== same)];
-  save(current());
+  save(current([entry, ...entries.filter((other) => other !== same)]));
   refreshShelf();
   readImages();
 }
@@ -114,7 +113,10 @@ function copy(list, plain) {
   } else if (entry.id.startsWith("old-")) {
     sunmao.clipboard.writeText(entry.text);
   } else {
-    sunmao.clipboard.restore(entry.id, { plain: plain || sunmao.settings.get("plainText") });
+    sunmao.clipboard.restore(entry.id, {
+      // Files have no formatting; plain would paste their paths.
+      plain: plain || (entry.kind === "text" && sunmao.settings.get("plainText")),
+    });
   }
 }
 

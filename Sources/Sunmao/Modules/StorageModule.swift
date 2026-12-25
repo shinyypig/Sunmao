@@ -37,8 +37,11 @@ final class StorageModule: HostModule {
                 throw PluginError("value must not be undefined or null; use remove(key) to delete")
             }
             // Round-trip through JSON so that only serializable data is kept.
-            let json = value.context.objectForKeyedSubscript("JSON")?
-                .invokeMethod("stringify", withArguments: [value])
+            // Text cut in the middle of an emoji is not valid Unicode, which
+            // JSON for JavaScript allows and JSONSerialization does not.
+            let json = value.context.evaluateScript(
+                "(v) => JSON.stringify(v, (_, x) => typeof x === 'string' ? x.toWellFormed() : x)"
+            )?.call(withArguments: [value])
             guard let json, json.isString,
                   let object = try? JSONSerialization.jsonObject(
                       with: Data(json.toString().utf8), options: .fragmentsAllowed)

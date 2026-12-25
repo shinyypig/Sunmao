@@ -26,7 +26,43 @@ struct ScreenGrabber {
     /// A whole window without its shadow, also where others cover it.
     let window: (CGWindowID) async -> CGImage?
 
-    static func freeze() async throws -> ScreenGrabber {
+    /// Fails if the system does not answer in time: whoever waits for this
+    /// keeps all other selections from starting.
+    static func freeze(timeout: TimeInterval = 8) async throws -> ScreenGrabber {
+        try await withCheckedThrowingContinuation { continuation in
+            let answer = FirstAnswer(continuation)
+            Task {
+                do {
+                    answer.give(.success(try await freezeNow()))
+                } catch {
+                    answer.give(.failure(error))
+                }
+            }
+            DispatchQueue.global().asyncAfter(deadline: .now() + timeout) {
+                answer.give(.failure(PluginError("macOS did not answer in time")))
+            }
+        }
+    }
+
+    /// Passes on the first of several answers.
+    private final class FirstAnswer: @unchecked Sendable {
+        private let lock = NSLock()
+        private var continuation: CheckedContinuation<ScreenGrabber, Error>?
+
+        init(_ continuation: CheckedContinuation<ScreenGrabber, Error>) {
+            self.continuation = continuation
+        }
+
+        func give(_ result: Result<ScreenGrabber, Error>) {
+            lock.lock()
+            let waiting = continuation
+            continuation = nil
+            lock.unlock()
+            waiting?.resume(with: result)
+        }
+    }
+
+    private static func freezeNow() async throws -> ScreenGrabber {
         let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
         var displays: [Display] = []
         for display in content.displays {

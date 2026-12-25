@@ -85,7 +85,7 @@ final class WindowModule: HostModule {
             try WindowModule.requireAccessibility()
             let window = try AXWindow.find(id)
             WindowAnimations.shared.end(WindowAnimations.shared.begin(id), id)
-            try window.setFrame(frame)
+            try WindowAnimations.shared.exclusively(id) { try window.setFrame(frame) }
             return nil
         }
 
@@ -111,8 +111,10 @@ final class WindowModule: HostModule {
                 DispatchQueue.global(qos: .userInteractive).async {
                     defer { WindowAnimations.shared.end(token, id) }
                     settle(Swift.Result {
-                        try window.animate(to: frame, duration: duration) {
-                            WindowAnimations.shared.isCurrent(token, id)
+                        try WindowAnimations.shared.exclusively(id) {
+                            try window.animate(to: frame, duration: duration) {
+                                WindowAnimations.shared.isCurrent(token, id)
+                            }
                         }
                         return nil
                     })
@@ -165,7 +167,7 @@ final class WindowModule: HostModule {
 
     private static func requireAccessibility() throws {
         guard Permission.accessibility.isGranted else {
-            throw PluginError("Accessibility permission is not granted to Sunmao")
+            throw PluginError(L("Accessibility permission is not granted to Sunmao"))
         }
     }
 

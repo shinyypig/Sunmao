@@ -136,7 +136,7 @@ nothing if it is not open.
 
 Shows the system's magnifier, and resolves with the color the user clicks: `hex`
 such as `"#1a2b3c"`, and the parts from 0 to 255, in sRGB. `null` when cancelled
-with Escape.
+with Escape. The magnifier belongs to macOS and stays even if the plugin unloads.
 
 ```js
 const color = await sunmao.ui.pickColor();

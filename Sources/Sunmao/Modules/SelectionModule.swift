@@ -20,7 +20,12 @@ final class SelectionModule: HostModule {
             let copies = try UIOptions(arguments.value(at: 0), "options").bool("copy") ?? true
             return self.context.makePromise(in: JSContext.current()) { settle in
                 guard Permission.accessibility.isGranted else {
-                    return settle(.failure(PluginError("Accessibility permission is not granted to Sunmao")))
+                    return settle(.failure(PluginError(L("Accessibility permission is not granted to Sunmao"))))
+                }
+                // Sunmao's own windows are left alone: asking would run AppKit
+                // code off the main thread.
+                guard NSWorkspace.shared.frontmostApplication != .current else {
+                    return settle(.success(NSNull()))
                 }
                 DispatchQueue.global(qos: .userInitiated).async {
                     if let text = SelectionModule.focusedSelection() {
@@ -45,6 +50,8 @@ final class SelectionModule: HostModule {
         guard AXUIElementCopyAttributeValue(system, kAXFocusedUIElementAttribute as CFString, &focused) == .success,
               let focused, CFGetTypeID(focused) == AXUIElementGetTypeID() else { return nil }
         let element = focused as! AXUIElement
+        var pid: pid_t = 0
+        guard AXUIElementGetPid(element, &pid) == .success, pid != getpid() else { return nil }
         AXUIElementSetMessagingTimeout(element, 0.5)
         var text: CFTypeRef?
         guard AXUIElementCopyAttributeValue(element, kAXSelectedTextAttribute as CFString, &text) == .success,
@@ -68,16 +75,30 @@ private enum SelectionCopier {
         ClipboardWatcher.shared.suspend()
         let count = pasteboard.changeCount
         press()
-        wait(for: pasteboard, after: count, attempts: 15) { changed in
-            let text = changed ? pasteboard.string(forType: .string) : nil
+        wait(for: pasteboard, after: count, attempts: 25) { changed in
             if changed {
-                pasteboard.clearContents()
-                if !saved.isEmpty { pasteboard.writeObjects(saved) }
+                let text = pasteboard.string(forType: .string)
+                finish(pasteboard, saved)
+                done(text.flatMap { $0.isEmpty ? nil : $0 })
+            } else {
+                // No answer to wait for any longer, but a slow app may still
+                // copy: go on looking after the clipboard for a while.
+                done(nil)
+                wait(for: pasteboard, after: count, attempts: 75) { changed in
+                    finish(pasteboard, changed ? saved : nil)
+                }
             }
-            ClipboardWatcher.shared.resume()
-            isCopying = false
-            done(text.flatMap { $0.isEmpty ? nil : $0 })
         }
+    }
+
+    /// `saved` is what to put back, if anything.
+    private static func finish(_ pasteboard: NSPasteboard, _ saved: [NSPasteboardItem]?) {
+        if let saved {
+            pasteboard.clearContents()
+            if !saved.isEmpty { pasteboard.writeObjects(saved) }
+        }
+        ClipboardWatcher.shared.resume()
+        isCopying = false
     }
 
     private static func press() {
@@ -96,13 +117,14 @@ private enum SelectionCopier {
     ) {
         if pasteboard.changeCount != count, !(pasteboard.types ?? []).isEmpty { return done(true) }
         guard attempts > 0 else { return done(false) }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.03) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.04) {
             wait(for: pasteboard, after: count, attempts: attempts - 1, done)
         }
     }
 
-    /// Nil if there is too much to put back.
+    /// Nil if it could not be put back: too much, or not readable.
     private static func contents(of pasteboard: NSPasteboard) -> [NSPasteboardItem]? {
+        guard pasteboard.accessBehavior != .alwaysDeny else { return nil }
         var bytes = 0
         var items: [NSPasteboardItem] = []
         for item in pasteboard.pasteboardItems ?? [] {
@@ -113,6 +135,7 @@ private enum SelectionCopier {
                 guard bytes <= maxBytes else { return nil }
                 copy.setData(data, forType: type)
             }
+            guard !copy.types.isEmpty else { return nil }
             items.append(copy)
         }
         return items

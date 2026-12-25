@@ -132,6 +132,7 @@ otherwise, so call it whenever one is no longer needed, and once at the start.
 - `readText` and `readImage` do not filter: called on their own they also
   return concealed contents. To respect password managers, read only inside an
   `onChange` callback, never on a timer.
-- Files are reported by `onChange`, but there is no function to read their
-  paths. For files copied in Finder `readText` usually gives their names.
-- Only plain text is supported; formatting is lost.
+- Paths of copied files are only in the result of `capture`. `readText` usually
+  gives their names.
+- `readText` and `writeText` are for plain text. Only `capture` and `restore` keep
+  the formatting.

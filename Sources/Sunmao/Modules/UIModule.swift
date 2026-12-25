@@ -233,9 +233,11 @@ final class UIModule: HostModule {
         item.files = try fields.array("files")?.map { $0.toString() } ?? []
         item.clip = try fields.string("clip")
         item.imageText = try fields.string("imageText")
-        item.width = try fields.number("width").map { Int($0) }
-        item.height = try fields.number("height").map { Int($0) }
-        item.length = try fields.number("length").map { Int($0) }
+        // Limited, because converting a number too large for Int would trap.
+        func count(_ name: String) throws -> Int? { try fields.number(name).map { Int(min(max($0, 0), 1e12)) } }
+        item.width = try count("width")
+        item.height = try count("height")
+        item.length = try count("length")
         item.app = try fields.string("app")
         item.bundleId = try fields.string("bundleId")
         item.date = try fields.number("date").map { Date(timeIntervalSince1970: $0 / 1000) }

@@ -120,11 +120,11 @@ final class ScreenshotModule: HostModule {
     private func select(shadow: Bool, edits: Bool) -> JSValue {
         context.makePromise(in: JSContext.current()) { settle in
             guard Permission.screenRecording.isGranted else {
-                settle(.failure(PluginError("Screen Recording permission is not granted to Sunmao")))
+                settle(.failure(PluginError(L("Screen Recording permission is not granted to Sunmao"))))
                 return
             }
             guard InteractiveSelection.begin() else {
-                settle(.failure(PluginError("another screenshot selection is already in progress")))
+                settle(.failure(PluginError(L("another screenshot selection is already in progress"))))
                 return
             }
             isSelecting = true
@@ -159,11 +159,11 @@ final class ScreenshotModule: HostModule {
     private func capture(_ mode: [String], interactive: Bool) -> JSValue {
         context.makePromise(in: JSContext.current()) { settle in
             guard Permission.screenRecording.isGranted else {
-                settle(.failure(PluginError("Screen Recording permission is not granted to Sunmao")))
+                settle(.failure(PluginError(L("Screen Recording permission is not granted to Sunmao"))))
                 return
             }
             guard !interactive || InteractiveSelection.begin() else {
-                settle(.failure(PluginError("another screenshot selection is already in progress")))
+                settle(.failure(PluginError(L("another screenshot selection is already in progress"))))
                 return
             }
             self.run(mode, interactive: interactive, settle)

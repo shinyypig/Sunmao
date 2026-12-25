@@ -2,6 +2,11 @@
 // of `%@` have to match the English text.
 enum Translations {
     static let simplifiedChinese: [String: String] = [
+        "the keychain refused: %@": "钥匙串拒绝了操作：%@",
+        "there is no clip with this id": "这条内容已经不在了",
+        "another screenshot selection is already in progress": "已经在截图了",
+        "Screen Recording permission is not granted to Sunmao": "Sunmao 还没有“屏幕录制”权限",
+        "Accessibility permission is not granted to Sunmao": "Sunmao 还没有“辅助功能”权限",
         "%@ characters": "%@ 个字符",
         "%@ files": "%@ 个文件",
         "%@ not found": "找不到 %@",
@@ -86,7 +91,7 @@ enum Translations {
         "Install a Plugin": "安装插件",
         "Install a plugin": "安装插件",
         "Install one in the settings.": "可以在设置里安装。",
-        "Intercept and synthesize mouse and keyboard events, and move windows.": "模拟鼠标和键盘操作，以及移动窗口。",
+        "Synthesize mouse and keyboard events, and move windows.": "模拟鼠标和键盘操作，以及移动窗口。",
         "It stays off until you have seen what it asks for and enable it.": "安装后默认关闭，看过它要的权限后再启用。",
         "Its JavaScript has been running for a while without returning.": "它的 JavaScript 已经运行了一段时间还没有结束。",
         "Its folder is moved to the Trash.": "插件的文件夹会移到废纸篓。",
@@ -140,6 +145,7 @@ enum Translations {
         "Recognize Text": "识别文字",
         "Record Shortcut": "录制快捷键",
         "Rectangle": "矩形",
+        "Redo": "重做",
         "Reload": "重新加载",
         "Remove": "移除",
         "Remove Shortcut": "移除快捷键",

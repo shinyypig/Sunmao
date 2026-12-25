@@ -171,6 +171,6 @@ console.log(main.visibleFrame.width);
 ## Limits
 
 - No events for windows opening, moving or closing.
-- Windows cannot be closed, minimized, or moved to another Space.
+- Windows cannot be closed or moved to another Space.
 - An app that does not answer blocks the call for about a second before it
   throws.

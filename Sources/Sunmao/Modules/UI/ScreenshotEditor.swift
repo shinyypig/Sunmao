@@ -110,6 +110,10 @@ final class AnnotationCanvas: NSView, NSTextFieldDelegate {
         field.drawsBackground = false
         field.isBordered = false
         field.focusRingType = .none
+        // One line that scrolls; by default it would wrap to one not shown.
+        field.usesSingleLineMode = true
+        field.cell?.wraps = false
+        field.cell?.isScrollable = true
         field.placeholderString = L("Text")
         field.delegate = self
         addSubview(field)
@@ -143,9 +147,12 @@ final class AnnotationCanvas: NSView, NSTextFieldDelegate {
     func commitText() {
         guard let field else { return }
         self.field = nil
+        let width = (field.stringValue as NSString).size(withAttributes: [.font: model.size.font]).width
+        // Text fields draw their text 2 points in from the edge. Longer text
+        // than fits there starts further left, or it would be cut off.
+        let x = max(min(field.frame.minX + 2, bounds.maxX - width - 4), 0)
         let annotation = Annotation(
-            // Text fields draw their text 2 points in from the edge.
-            tool: .text, color: model.color, size: model.size, points: [CGPoint(x: field.frame.minX + 2, y: field.frame.minY)],
+            tool: .text, color: model.color, size: model.size, points: [CGPoint(x: x, y: field.frame.minY)],
             text: field.stringValue)
         field.removeFromSuperview()
         if !annotation.isEmpty { model.annotations.append(annotation) }

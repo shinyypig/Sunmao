@@ -15,13 +15,22 @@ enum SecretStore {
         ]
     }
 
-    static func value(plugin: String, key: String) -> String? {
+    /// Nil if there is none. Throws if the keychain does not give it out. May
+    /// wait for the user, whom macOS can ask for permission.
+    static func value(plugin: String, key: String) throws -> String? {
         var query = query(plugin, key)
         query[kSecReturnData] = true
         var result: CFTypeRef?
-        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess, let data = result as? Data
-        else { return nil }
-        return String(data: data, encoding: .utf8)
+        let status = SecItemCopyMatching(query as CFDictionary, &result)
+        if status == errSecItemNotFound { return nil }
+        try check(status)
+        return (result as? Data).flatMap { String(data: $0, encoding: .utf8) }
+    }
+
+    private static func check(_ status: OSStatus) throws {
+        guard status != errSecSuccess else { return }
+        let reason = SecCopyErrorMessageString(status, nil) as String? ?? "error \(status)"
+        throw PluginError(L("the keychain refused: %@", reason))
     }
 
     /// An empty value removes the entry.
@@ -38,10 +47,7 @@ enum SecretStore {
                 status = SecItemAdd(query.merging(data) { $1 } as CFDictionary, nil)
             }
         }
-        guard status == errSecSuccess else {
-            let reason = SecCopyErrorMessageString(status, nil) as String? ?? "error \(status)"
-            throw PluginError("the keychain refused: \(reason)")
-        }
+        try check(status)
     }
 
     static func removeAll(plugin: String) {

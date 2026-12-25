@@ -42,28 +42,26 @@ struct PluginTile: View {
         .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 
-    /// A folder without a usable manifest cannot be turned on: show why.
+    /// One that failed, or a folder without a usable manifest, shows why
+    /// instead: turning it off would only hide that.
     private func toggle() {
-        if let isEnabled {
+        if let isEnabled, !(isEnabled.wrappedValue && record.state.errorMessage != nil) {
             isEnabled.wrappedValue.toggle()
         } else {
             open()
         }
     }
 
-    /// On as the user sees it: enabled, even while it is still loading or
-    /// has stopped responding.
-    private var isOn: Bool {
-        switch record.state {
-        case .loading, .running, .unresponsive: true
-        case .disabled, .paused, .failed: false
-        }
-    }
+    /// Whether it is switched on, also while it is paused, so that a click
+    /// always does the opposite of what the tile shows.
+    private var isOn: Bool { isEnabled?.wrappedValue == true && record.state.errorMessage == nil }
+    private var isPaused: Bool { record.state == .paused }
 
     private var circle: some View {
         Circle()
             .fill(isOn ? AnyShapeStyle(.tint) : AnyShapeStyle(Color(nsColor: .labelColor).opacity(0.1)))
             .frame(width: Self.circleSize, height: Self.circleSize)
+            .opacity(isPaused ? 0.45 : 1)
             .overlay {
                 Image(nsImage: icon)
                     .resizable()

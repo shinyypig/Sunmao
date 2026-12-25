@@ -85,7 +85,7 @@ final class ClipboardModule: HostModule {
             if ids.isEmpty { ids = [try arguments.string(at: 0, "clipId")] }
             let plain = arguments.value(at: 1)?.objectForKeyedSubscript("plain")?.toBool() ?? false
             let all = try ids.map { id in
-                guard let contents = clips.contents(id) else { throw PluginError("there is no clip with this id") }
+                guard let contents = clips.contents(id) else { throw PluginError(L("there is no clip with this id")) }
                 return contents
             }
             guard let contents = ClipStore.combined(all) else {
@@ -239,7 +239,11 @@ final class ClipboardWatcher {
     }
 
     /// For Sunmao's own use of the clipboard, which is nobody's business.
-    func suspend() { isSuspended = true }
+    func suspend() {
+        // What the user copied just before still counts.
+        poll()
+        isSuspended = true
+    }
 
     func resume() {
         isSuspended = false

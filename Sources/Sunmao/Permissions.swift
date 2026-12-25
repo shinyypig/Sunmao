@@ -20,7 +20,7 @@ enum Permission: String, CaseIterable, Identifiable {
     var reason: String {
         switch self {
         case .accessibility:
-            L("Intercept and synthesize mouse and keyboard events, and move windows.")
+            L("Synthesize mouse and keyboard events, and move windows.")
         case .screenRecording:
             L("Capture the screen for screenshot plugins.")
         }

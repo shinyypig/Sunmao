@@ -18,6 +18,19 @@ final class WindowAnimations: @unchecked Sendable {
         return next
     }
 
+    private var moving: [CGWindowID: NSLock] = [:]
+
+    /// Runs one move of a window at a time. An animation that has been taken
+    /// over ends after the step it is in.
+    func exclusively<T>(_ id: CGWindowID, _ move: () throws -> T) rethrows -> T {
+        lock.lock()
+        let window = moving[id] ?? NSLock()
+        moving[id] = window
+        lock.unlock()
+        window.lock(); defer { window.unlock() }
+        return try move()
+    }
+
     func isCurrent(_ token: Int, _ id: CGWindowID) -> Bool {
         lock.lock(); defer { lock.unlock() }
         return owners[id] == token

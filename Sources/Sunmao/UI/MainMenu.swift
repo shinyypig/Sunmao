@@ -4,13 +4,16 @@ import AppKit
 /// key equivalents its windows need, such as Copy and Close.
 @MainActor
 enum MainMenu {
-    static func make(target: AnyObject, showPlugins: Selector) -> NSMenu {
+    static func make(target: AnyObject, showPlugins: Selector, quit: Selector) -> NSMenu {
         let app = NSMenu(title: "Sunmao")
         app.addItem(withTitle: L("Settings…"), action: showPlugins, keyEquivalent: ",").target = target
         app.addItem(.separator())
-        app.addItem(withTitle: L("Quit Sunmao"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        app.addItem(withTitle: L("Quit Sunmao"), action: quit, keyEquivalent: "q").target = target
 
         let edit = NSMenu(title: L("Edit"))
+        edit.addItem(withTitle: L("Undo"), action: Selector(("undo:")), keyEquivalent: "z")
+        edit.addItem(withTitle: L("Redo"), action: Selector(("redo:")), keyEquivalent: "Z")
+        edit.addItem(.separator())
         edit.addItem(withTitle: L("Cut"), action: #selector(NSText.cut(_:)), keyEquivalent: "x")
         edit.addItem(withTitle: L("Copy"), action: #selector(NSText.copy(_:)), keyEquivalent: "c")
         edit.addItem(withTitle: L("Paste"), action: #selector(NSText.paste(_:)), keyEquivalent: "v")

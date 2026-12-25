@@ -126,6 +126,9 @@ struct ShelfView: View {
             .onChange(of: model.selection) { _, id in
                 withAnimation(.easeOut(duration: 0.15)) { proxy.scrollTo(id) }
             }
+            // The selection can stay the same card, which is elsewhere now.
+            .onChange(of: model.query) { proxy.scrollTo(model.selection) }
+            .onChange(of: model.filter) { proxy.scrollTo(model.selection) }
         }
     }
 }

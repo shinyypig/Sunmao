@@ -41,6 +41,9 @@ struct PluginSettingsView: View {
     let settings: [SettingDefinition]
     let model: PluginSettingsModel
 
+    /// Not secrets: they cannot be brought back, and have their own button.
+    private var resettable: [SettingDefinition] { settings.filter { $0.kind != .secret } }
+
     var body: some View {
         Form {
             Section {
@@ -53,9 +56,9 @@ struct PluginSettingsView: View {
                     Spacer()
                     Button(L("Restore Defaults")) {
                         endEditing()
-                        for setting in settings { SettingsStore.shared.reset(setting, plugin: pluginID) }
+                        for setting in resettable { SettingsStore.shared.reset(setting, plugin: pluginID) }
                     }
-                    .disabled(settings.allSatisfy { model.value(of: $0, plugin: pluginID) == $0.defaultValue })
+                    .disabled(resettable.allSatisfy { model.value(of: $0, plugin: pluginID) == $0.defaultValue })
                 }
             }
         }
@@ -252,7 +255,11 @@ private struct PluginSettingRow: View {
     }
 
     private func store(_ value: SettingValue) {
-        // Fails only for a value of the wrong type, which no control makes.
-        try? SettingsStore.shared.set(value, for: setting, plugin: pluginID)
+        do {
+            try SettingsStore.shared.set(value, for: setting, plugin: pluginID)
+        } catch {
+            // Most likely the keychain. Saying nothing would look like success.
+            NSAlert(error: error).runModal()
+        }
     }
 }

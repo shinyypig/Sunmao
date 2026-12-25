@@ -14,5 +14,6 @@
   "Refresh every (minutes)": "刷新间隔（分钟）",
   "Loading…": "正在加载…",
   "Refresh Now": "立即刷新",
-  "refresh failed: {reason}": "刷新失败：{reason}"
+  "refresh failed: {reason}": "刷新失败：{reason}",
+  "{temperature}, updated {time}": "{temperature}，{time} 更新"
 }

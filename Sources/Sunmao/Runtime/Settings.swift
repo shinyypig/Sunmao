@@ -252,6 +252,7 @@ final class SettingsStore: @unchecked Sendable {
     /// The current value: what the user chose if it still fits the
     /// definition, otherwise the default.
     func value(for definition: SettingDefinition, plugin id: String) -> SettingValue {
+        if definition.kind == .secret { return .string(secret(definition.key, plugin: id)) }
         lock.lock(); defer { lock.unlock() }
         return lockedValue(for: definition, plugin: id)
     }
@@ -261,18 +262,16 @@ final class SettingsStore: @unchecked Sendable {
         guard let value = definition.normalized(value) else {
             throw PluginError("value does not fit the setting \"\(definition.key)\" (\(definition.kind.rawValue))")
         }
+        if definition.kind == .secret, case .string(let secret) = value {
+            // Without the lock, see `secret`.
+            try SecretStore.set(secret, plugin: id, key: definition.key)
+        }
         lock.lock()
-        guard lockedValue(for: definition, plugin: id) != value else {
+        guard definition.kind == .secret || lockedValue(for: definition, plugin: id) != value else {
             lock.unlock()
             return
         }
         if definition.kind == .secret, case .string(let secret) = value {
-            do {
-                try SecretStore.set(secret, plugin: id, key: definition.key)
-            } catch {
-                lock.unlock()
-                throw error
-            }
             secrets[id, default: [:]][definition.key] = secret
         }
         var values = lockedValues(plugin: id)
@@ -300,9 +299,10 @@ final class SettingsStore: @unchecked Sendable {
 
     /// Forgets the values of a plugin whose data folder is being deleted.
     func forget(plugin id: String) {
-        lock.lock(); defer { lock.unlock() }
+        lock.lock()
         cache.removeValue(forKey: id)
         secrets.removeValue(forKey: id)
+        lock.unlock()
         SecretStore.removeAll(plugin: id)
     }
 
@@ -321,15 +321,28 @@ final class SettingsStore: @unchecked Sendable {
         observers[id]?.removeValue(forKey: token)
     }
 
+    /// Asks the keychain without holding the lock: macOS may put a question to
+    /// the user, and everybody else's settings must not wait for the answer.
+    private func secret(_ key: String, plugin id: String) -> String {
+        lock.lock()
+        let known = secrets[id]?[key]
+        lock.unlock()
+        if let known { return known }
+        do {
+            let secret = try SecretStore.value(plugin: id, key: key) ?? ""
+            lock.lock(); defer { lock.unlock() }
+            secrets[id, default: [:]][key] = secret
+            return secret
+        } catch {
+            // Not remembered, so that it is tried again.
+            LogStore.shared.log(id, .error, "setting \"\(key)\": \(error.localizedDescription)")
+            return ""
+        }
+    }
+
     // MARK: Storage, called with the lock held
 
     private func lockedValue(for definition: SettingDefinition, plugin id: String) -> SettingValue {
-        if definition.kind == .secret {
-            let known = secrets[id]?[definition.key]
-            let secret = known ?? SecretStore.value(plugin: id, key: definition.key) ?? ""
-            if known == nil { secrets[id, default: [:]][definition.key] = secret }
-            return .string(secret)
-        }
         guard let stored = lockedValues(plugin: id)[definition.key],
               let value = SettingValue(plain: stored),
               let normalized = definition.normalized(value)

@@ -100,6 +100,11 @@ enum PluginInstaller {
                     ? L("This repository has no manifest.json at its top level. If the plugin is in a folder, use the address of that folder.")
                     : L("The folder \"%@\" has no manifest.json", address.path))
             }
+            // A folder reached through a link could be anywhere on this Mac.
+            let real = root.resolvingSymlinksInPath().path + (address.path.isEmpty ? "" : "/" + address.path)
+            guard folder.resolvingSymlinksInPath().path == real else {
+                throw PluginError(L("Plugins must not contain symbolic links (%@)", address.path))
+            }
             return try candidate(from: folder, in: workspace)
         }
     }

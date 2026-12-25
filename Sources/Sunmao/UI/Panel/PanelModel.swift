@@ -13,6 +13,7 @@ final class LoginItemModel {
     /// The user can change this in System Settings at any time.
     func refresh() {
         isEnabled = LoginItem.isEnabled
+        if isEnabled { message = nil }
     }
 
     func setEnabled(_ enabled: Bool) {

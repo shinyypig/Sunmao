@@ -142,13 +142,19 @@ struct PluginsView: View {
     }
 
     private func setEnabled(_ record: PluginRecord, _ enable: Bool) {
-        // Asked first, because enabling approves everything.
-        if enable, plugins.needsReview(record.id) {
-            // Put what was just allowed in front of the user.
+        // Enabling approves what the plugin asks for, so that has to be on
+        // screen first; the switch then works.
+        if enable, plugins.needsReview(record.id), !isShowingPermissions(of: record) {
             model.selection = .plugin(record.folder)
             model.tab = .overview
+            return
         }
         plugins.setEnabled(record.id, enable)
+    }
+
+    private func isShowingPermissions(of record: PluginRecord) -> Bool {
+        model.selection == .plugin(record.folder)
+            && model.tab.available(hasSettings: !(record.manifest?.settings ?? []).isEmpty) == .overview
     }
 }
 

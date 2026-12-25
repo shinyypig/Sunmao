@@ -99,8 +99,8 @@ final class PluginManager {
 
     /// Loads an enabled plugin afresh. Unlike enabling, this approves nothing.
     func reload(_ id: String) {
-        rescan()
-        if isEnabled(id) { load(id) }
+        let loaded = rescan()
+        if isEnabled(id), !loaded.contains(id) { load(id) }
     }
 
     /// True when enabling the plugin would grant it something the user has
@@ -123,8 +123,8 @@ final class PluginManager {
     }
 
     func reloadAll() {
-        rescan()
-        for record in records where isEnabled(record.id) {
+        let loaded = rescan()
+        for record in records where isEnabled(record.id) && !loaded.contains(record.id) {
             load(record.id)
         }
     }
@@ -151,7 +151,15 @@ final class PluginManager {
         enabled.remove(id)
         approved[id] = nil
         unload(id)
-        if let old { try dispose(of: old) }
+        if let old {
+            do {
+                try dispose(of: old)
+            } catch {
+                // It is off by now, and has to show as that.
+                rescan()
+                throw error
+            }
+        }
 
         // The name can be taken by a folder whose manifest says otherwise.
         var destination = Paths.plugins.appendingPathComponent(id, isDirectory: true)
@@ -204,8 +212,10 @@ final class PluginManager {
     // MARK: Scanning
 
     /// Re-reads the Plugins folder. Loads enabled plugins that are not
-    /// running yet and unloads the ones whose folder went away.
-    func rescan() {
+    /// running yet and unloads the ones whose folder went away. One that failed
+    /// is not tried again by this alone. Returns the ids of those it loaded.
+    @discardableResult
+    func rescan() -> Set<String> {
         // Ids can repeat here: a folder with a broken manifest is known by
         // its folder name, which may equal another plugin's manifest id.
         let previous = Dictionary(
@@ -258,12 +268,16 @@ final class PluginManager {
         for id in runtimes.keys where !loadable.contains(id) {
             unload(id)
         }
+        var loaded: Set<String> = []
         for record in found
         where !isPaused && record.manifest != nil && isEnabled(record.id) && runtimes[record.id] == nil {
+            if case .failed = record.state { continue }
+            loaded.insert(record.id)
             load(record.id)
         }
 
         updateWatcher()
+        return loaded
     }
 
     /// The id of a folder that has no usable manifest. The colon keeps it
@@ -293,9 +307,9 @@ final class PluginManager {
             }
         }.map(\.id))
 
-        rescan()
+        let loaded = rescan()
 
-        for id in changed where isEnabled(id) && records.contains(where: { $0.id == id && $0.manifest != nil }) {
+        for id in changed where !loaded.contains(id) && isEnabled(id) && records.contains(where: { $0.id == id && $0.manifest != nil }) {
             LogStore.shared.log(id, .info, "files changed, reloading")
             load(id)
         }
@@ -304,7 +318,10 @@ final class PluginManager {
     // MARK: Loading
 
     private func load(_ id: String) {
-        unload(id)
+        let old = runtimes.removeValue(forKey: id)
+        // Whatever way this ends, the old one has to go.
+        var isStopping = false
+        defer { if !isStopping { old?.stop() } }
         guard !isPaused else {
             setState(id, .paused)
             return
@@ -355,6 +372,21 @@ final class PluginManager {
                 self.responsivenessChanged(id, isResponsive)
             }
         }
+        let start: @MainActor @Sendable () -> Void = { [weak self, weak runtime] in
+            guard let self, let runtime, self.runtimes[id] === runtime else { return }
+            self.start(runtime, id)
+        }
+        // One after the other: the old one may still be writing what the new
+        // one is about to read.
+        if let old {
+            isStopping = true
+            old.stop { DispatchQueue.main.async(execute: start) }
+        } else {
+            start()
+        }
+    }
+
+    private func start(_ runtime: PluginRuntime, _ id: String) {
         runtime.start { [weak self, weak runtime] error in
             MainActor.assumeIsolated {
                 guard let self, let runtime, self.runtimes[id] === runtime else { return }
@@ -366,6 +398,18 @@ final class PluginManager {
                 }
             }
         }
+    }
+
+    /// Before quitting: lets the plugins let go of what they hold, such as
+    /// pressed keys. Waits for them, but not for long.
+    func stopAll() {
+        let group = DispatchGroup()
+        for runtime in runtimes.values {
+            group.enter()
+            runtime.stop { group.leave() }
+        }
+        runtimes.removeAll()
+        _ = group.wait(timeout: .now() + 0.5)
     }
 
     private func unload(_ id: String) {

@@ -37,7 +37,7 @@ final class StatusItemController: NSObject {
         // On the press, like a menu.
         statusItem.button?.sendAction(on: [.leftMouseDown, .rightMouseDown])
 
-        updateIcon()
+        trackIcon()
     }
 
     /// Call before opening a window from outside the panel.
@@ -45,15 +45,18 @@ final class StatusItemController: NSObject {
         panel.close(.openingOther)
     }
 
-    /// Shows whether a plugin needs attention and whether all are paused,
-    /// now and after every change.
-    private func updateIcon() {
-        let (count, isPaused) = withObservationTracking {
-            (plugins.records.filter(\.state.needsAttention).count, plugins.isPaused)
-        } onChange: { [weak self] in
+    /// Keeps the icon up to date from now on. Call once.
+    private func trackIcon() {
+        withObservationTracking(updateIcon) { [weak self] in
             // Called once, just before the change, so look again afterwards.
-            Task { @MainActor in self?.updateIcon() }
+            Task { @MainActor in self?.trackIcon() }
         }
+    }
+
+    /// Shows whether a plugin needs attention and whether all are paused.
+    private func updateIcon() {
+        let count = plugins.records.filter(\.state.needsAttention).count
+        let isPaused = plugins.isPaused
         statusItem.button?.image = StatusIcon.image(needsAttention: count > 0, isPaused: isPaused)
 
         var notes: [String] = []

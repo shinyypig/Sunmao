@@ -55,7 +55,7 @@ Anything a user might want to change is a setting, especially every hot key.
 Do not write "change this line" comments: users do not edit `main.js`.
 
 Declare settings in the manifest, as above. Sunmao shows a control for each
-and stores the values. There are five types: `toggle`, `text`, `number`,
+and stores the values. There are six types: `secret`, `toggle`, `text`, `number`,
 `select` and `hotkey`. In `main.js`:
 
 ```js

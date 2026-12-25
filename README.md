@@ -48,7 +48,7 @@ To write a plugin, or to have an AI write one, start at
 
 | Permission | Why |
 | --- | --- |
-| Accessibility | Intercept and synthesize mouse and keyboard events, move windows |
+| Accessibility | Synthesize mouse and keyboard events, move windows |
 | Screen Recording | Capture the screen for screenshot plugins |
 
 ## Build
