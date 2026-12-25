@@ -146,6 +146,16 @@ struct PluginDetailView: View {
         }
     }
 
+    /// Listed once, under the permission that uses them.
+    private func hosts(for permission: String, in manifest: PluginManifest) -> [String]? {
+        let hosts = manifest.hosts ?? []
+        switch permission {
+        case "http": return hosts
+        case "apps" where !hosts.isEmpty && !manifest.grantedPermissions.contains("http"): return hosts
+        default: return nil
+        }
+    }
+
     private func permissions(of manifest: PluginManifest) -> some View {
         let requested = PermissionCatalog.requested(by: manifest)
         return Section(isEnabled ? "This plugin can" : "If enabled, this plugin can") {
@@ -154,7 +164,7 @@ struct PluginDetailView: View {
                     .foregroundStyle(.secondary)
             }
             ForEach(requested) { info in
-                PluginPermissionRow(info: info, hosts: info.id == "http" ? manifest.hosts ?? [] : nil)
+                PluginPermissionRow(info: info, hosts: hosts(for: info.id, in: manifest))
             }
         }
     }

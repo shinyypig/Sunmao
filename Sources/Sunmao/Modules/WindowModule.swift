@@ -298,7 +298,7 @@ private extension CGRect {
 /// Runs `body` on the main queue and waits for the result, but not forever:
 /// the plugin queue holds the JavaScript lock here, and an unbounded wait
 /// would deadlock if the main thread happened to need that lock.
-private func onMainQueue<T>(_ body: @escaping @MainActor () -> T) throws -> T {
+func onMainQueue<T>(_ body: @escaping @MainActor () -> T) throws -> T {
     let box = ResultBox<T>()
     let done = DispatchSemaphore(value: 0)
     DispatchQueue.main.async {

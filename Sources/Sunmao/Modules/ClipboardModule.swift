@@ -161,7 +161,7 @@ final class ClipboardModule: HostModule {
 
 /// Polls the pasteboard for all plugins with one timer, because macOS has no
 /// notification for it. Use on the main queue only.
-private final class ClipboardWatcher {
+final class ClipboardWatcher {
     static let shared = ClipboardWatcher()
 
     private struct Subscriber {
@@ -174,6 +174,7 @@ private final class ClipboardWatcher {
     private var subscribers: [UUID: Subscriber] = [:]
     private var timer: Timer?
     private var observesScreens = false
+    private var isSuspended = false
     private var areScreensAsleep = false
 
     func add(_ id: UUID, owner: UUID, notify: @escaping ([String]) -> Void) {
@@ -237,7 +238,17 @@ private final class ClipboardWatcher {
         timer = nil
     }
 
+    /// For Sunmao's own use of the clipboard, which is nobody's business.
+    func suspend() { isSuspended = true }
+
+    func resume() {
+        isSuspended = false
+        let changeCount = NSPasteboard.general.changeCount
+        for id in subscribers.keys { subscribers[id]?.seen = changeCount }
+    }
+
     private func poll() {
+        guard !isSuspended else { return }
         let pasteboard = NSPasteboard.general
         let changeCount = pasteboard.changeCount
         let behind = subscribers.filter { $0.value.seen != changeCount }

@@ -74,6 +74,9 @@ struct SettingDefinition: Decodable, Equatable {
         case select
         /// A shortcut recorder. Value: a key combo string, or `""` for none.
         case hotkey
+        /// A field for a password or an API key, kept in the keychain and
+        /// never shown again. Value: string, `""` for none. Has no default.
+        case secret
     }
 
     struct Option: Equatable {
@@ -174,7 +177,7 @@ struct SettingDefinition: Decodable, Equatable {
         switch (kind, given) {
         case (.toggle, nil):
             defaultValue = .bool(false)
-        case (.text, nil), (.hotkey, nil):
+        case (.text, nil), (.hotkey, nil), (.secret, nil):
             defaultValue = .string("")
         case (.number, nil):
             defaultValue = .number(0)
@@ -185,6 +188,8 @@ struct SettingDefinition: Decodable, Equatable {
                 throw fail("the default is outside \"min\" and \"max\"")
             }
             defaultValue = given!
+        case (.secret, _):
+            throw fail("a secret cannot have a default: the manifest is public")
         case (.toggle, .bool?), (.text, .string?), (.hotkey, .string?):
             defaultValue = given!
         case (.select, let value?) where options.contains(where: { $0.value == value }):
@@ -200,7 +205,7 @@ struct SettingDefinition: Decodable, Equatable {
     /// not fit: wrong type, or not one of the options.
     func normalized(_ value: SettingValue) -> SettingValue? {
         switch (kind, value) {
-        case (.toggle, .bool), (.text, .string), (.hotkey, .string):
+        case (.toggle, .bool), (.text, .string), (.hotkey, .string), (.secret, .string):
             return value
         case (.number, .number(let number)):
             guard number.isFinite else { return nil }
@@ -227,6 +232,8 @@ final class SettingsStore: @unchecked Sendable {
 
     private let lock = NSLock()
     private var cache: [String: [String: Any]] = [:]
+    /// By plugin and key, so that not every reading asks the keychain.
+    private var secrets: [String: [String: String]] = [:]
     private var observers: [String: [Int: (String, SettingValue) -> Void]] = [:]
     private var nextToken = 1
 
@@ -247,8 +254,17 @@ final class SettingsStore: @unchecked Sendable {
             lock.unlock()
             return
         }
+        if definition.kind == .secret, case .string(let secret) = value {
+            do {
+                try SecretStore.set(secret, plugin: id, key: definition.key)
+            } catch {
+                lock.unlock()
+                throw error
+            }
+            secrets[id, default: [:]][definition.key] = secret
+        }
         var values = lockedValues(plugin: id)
-        if value == definition.defaultValue {
+        if value == definition.defaultValue || definition.kind == .secret {
             // Not storing defaults lets a plugin update change them.
             values.removeValue(forKey: definition.key)
         } else {
@@ -274,6 +290,8 @@ final class SettingsStore: @unchecked Sendable {
     func forget(plugin id: String) {
         lock.lock(); defer { lock.unlock() }
         cache.removeValue(forKey: id)
+        secrets.removeValue(forKey: id)
+        SecretStore.removeAll(plugin: id)
     }
 
     /// Calls `handler` with key and new value after each change to one of
@@ -294,6 +312,12 @@ final class SettingsStore: @unchecked Sendable {
     // MARK: Storage, called with the lock held
 
     private func lockedValue(for definition: SettingDefinition, plugin id: String) -> SettingValue {
+        if definition.kind == .secret {
+            let known = secrets[id]?[definition.key]
+            let secret = known ?? SecretStore.value(plugin: id, key: definition.key) ?? ""
+            if known == nil { secrets[id, default: [:]][definition.key] = secret }
+            return .string(secret)
+        }
         guard let stored = lockedValues(plugin: id)[definition.key],
               let value = SettingValue(plain: stored),
               let normalized = definition.normalized(value)

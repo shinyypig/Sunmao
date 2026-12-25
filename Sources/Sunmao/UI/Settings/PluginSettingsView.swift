@@ -126,7 +126,7 @@ private struct PluginSettingRow: View {
             }
             .labelStyle(.iconOnly)
             .buttonStyle(.borderless)
-            .help("Reset to default")
+            .help(setting.kind == .secret ? "Remove from the keychain" : "Reset to default")
         }
     }
 
@@ -163,6 +163,11 @@ private struct PluginSettingRow: View {
             .fixedSize()
         case .hotkey:
             hotkeyField
+        case .secret:
+            SecretField(title: setting.title, isSet: !string.isEmpty, placeholder: setting.placeholder) {
+                store(.string($0))
+            }
+            .frame(width: 200)
         }
     }
 

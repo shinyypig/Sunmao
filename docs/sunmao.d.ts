@@ -1,0 +1,334 @@
+// The whole host API in one file, for editors and for whoever writes a plugin.
+// Details, errors and limits are in api/<namespace>.md.
+//
+// Check a plugin against it with: node Scripts/check-plugins.js <folder>
+
+/** Undoes what the function that returned it did. Calling it twice is fine. */
+type Undo = () => void;
+
+/** In points, origin at the top left of the main display, y pointing down. */
+interface Point { x: number; y: number }
+interface Frame { x: number; y: number; width: number; height: number }
+
+/** Stands for an image kept by the host. Valid until the plugin reloads. */
+interface SunmaoImage {
+  readonly type: "image";
+  readonly id: string;
+  /** In pixels. */
+  readonly width: number;
+  readonly height: number;
+  /** Pixels per point. */
+  readonly scale: number;
+}
+
+/** Modifiers and a key joined by `+`: `"cmd+shift+2"`, `"ctrl+alt+left"`, `"f5"`. */
+type KeyCombo = string;
+
+type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
+
+/** Always available. */
+interface SunmaoSettings {
+  /** Throws for a key that the manifest does not declare. */
+  get(key: string): any;
+  all(): { [key: string]: any };
+  set(key: string, value: boolean | number | string): void;
+  onChange(key: string, callback: (value: any) => void): Undo;
+  onChange(callback: (key: string, value: any) => void): Undo;
+  /** Keeps `callback` on the combo in a `hotkey` setting. Needs `hotkey`. */
+  bindHotkey(key: string, callback: () => void): Undo;
+}
+
+/** Always available. Kept until the plugin is removed. */
+interface SunmaoStorage {
+  get(key: string): any;
+  /** `value` must be JSON-serializable and not null. */
+  set(key: string, value: any): void;
+  remove(key: string): void;
+  keys(): string[];
+}
+
+/** Always available. */
+interface SunmaoImages {
+  /** Never overwrites. Resolves with the path. */
+  save(image: SunmaoImage, options?: {
+    directory?: "desktop" | "downloads" | "pictures";
+    /** Without extension. */
+    name?: string;
+    format?: "png" | "jpeg";
+  }): Promise<string>;
+  release(image: SunmaoImage): void;
+}
+
+/** Permission `apps`. */
+interface SunmaoApp {
+  name: string;
+  bundleId: string | null;
+  pid: number;
+  active: boolean;
+  hidden: boolean;
+}
+interface SunmaoApps {
+  frontmost(): SunmaoApp | null;
+  /** Running apps that show in the Dock. */
+  list(): SunmaoApp[];
+  /** Brings an app to the front, starting it if necessary. */
+  activate(bundleId: string): Promise<SunmaoApp>;
+  /** Returns whether there was something to hide. */
+  hide(bundleId: string): boolean;
+  /** Called with the app that has just come to the front. */
+  onActivate(callback: (app: SunmaoApp) => void): Undo;
+  /** Opens a web page in the browser. Its host must be in the manifest's `hosts`. */
+  open(url: string): Promise<void>;
+}
+
+/** Permission `clipboard`. */
+interface Clip {
+  id: string;
+  kind: "text" | "image" | "files";
+  text: string;
+  files?: string[];
+  width?: number;
+  height?: number;
+  bytes: number;
+  /** Equal for equal contents. */
+  hash: string;
+  app: string | null;
+  bundleId: string | null;
+}
+interface SunmaoClipboard {
+  readText(): string | null;
+  writeText(text: string): void;
+  readImage(): SunmaoImage | null;
+  writeImage(image: SunmaoImage): void;
+  /** Not called for the plugin's own writes, nor for what is marked as secret. */
+  onChange(callback: (change: { types: ("text" | "image" | "files")[] }) => void): Undo;
+  /** Keeps the contents with their formatting as a file of the plugin. */
+  capture(): Clip | null;
+  /** Several clips must be all texts or all files. */
+  restore(clipId: string | string[], options?: { plain?: boolean }): void;
+  clipImage(clipId: string): SunmaoImage;
+  /** Deletes all other clips. */
+  keepClips(clipIds: string[]): void;
+}
+
+/** Permission `gesture`. */
+interface SwipeEvent extends Point {
+  fingers: number;
+  direction: "left" | "right" | "up" | "down";
+}
+interface SunmaoGesture {
+  onTap(options: {
+    /** 1 to 5, default 3. */
+    fingers?: number;
+    count?: 1 | 2;
+    /** Seconds, default 0.7. */
+    maxDuration?: number;
+    /** Millimetres, default 8. */
+    maxMovement?: number;
+  }, callback: (event: Point & { fingers: number }) => void): Undo;
+  /** Called when the fingers have lifted. */
+  onSwipe(options: {
+    /** 2 to 5, default 2. */
+    fingers?: number;
+    /** Millimetres, default 15. */
+    minDistance?: number;
+    /** What lifting now would do; `direction` is null for nothing. */
+    onUpdate?: (event: Point & { fingers: number; direction: SwipeEvent["direction"] | null }) => void;
+  }, callback: (event: SwipeEvent) => void): Undo;
+}
+
+/** Permission `hotkey`. Prefer `sunmao.settings.bindHotkey`. */
+interface SunmaoHotkey {
+  register(combo: KeyCombo, callback: () => void): Undo;
+}
+
+/** Permission `http`. Only hosts in the manifest's `hosts`. */
+interface SunmaoHttp {
+  fetch(url: string, options?: {
+    method?: string;
+    headers?: { [name: string]: string };
+    /** Objects and arrays are sent as JSON. */
+    body?: string | object;
+    /** Seconds, default 30. */
+    timeout?: number;
+  }): Promise<{
+    status: number;
+    ok: boolean;
+    /** Names in lower case. */
+    headers: { [name: string]: string };
+    text: string;
+    /** The parsed body, or null if it is not JSON. */
+    json: any;
+  }>;
+}
+
+/** Permission `input`. */
+type MouseButton = "left" | "right" | "middle";
+interface SunmaoInput {
+  /** At the pointer unless x and y are given. */
+  click(options?: { button?: MouseButton; count?: number; x?: number; y?: number }): void;
+  mouseDown(options?: { button?: MouseButton; x?: number; y?: number }): void;
+  mouseUp(options?: { button?: MouseButton; x?: number; y?: number }): void;
+  moveTo(x: number, y: number): void;
+  /** In lines. */
+  scroll(options: { dx?: number; dy?: number }): void;
+  position(): Point;
+  key(combo: KeyCombo): void;
+  keyDown(combo: KeyCombo): void;
+  keyUp(combo: KeyCombo): void;
+  type(text: string): void;
+}
+
+/** Permission `notify`. */
+interface SunmaoNotify {
+  show(options: { title?: string; body?: string; sound?: boolean }): Promise<void>;
+}
+
+/** Permission `ocr`. Runs on this Mac. */
+interface SunmaoOcr {
+  /** Frames of the lines are in pixels of the image. */
+  recognize(image: SunmaoImage, options?: { languages?: string[] }): Promise<{
+    text: string;
+    lines: ({ text: string } & Frame)[];
+  }>;
+}
+
+/** Permission `power`. */
+interface SunmaoPower {
+  /** Until released, for `duration` seconds at most, or until the plugin unloads. */
+  keepAwake(options?: {
+    /** Keep the screen on too. Default true. */
+    display?: boolean;
+    duration?: number;
+  }): Undo;
+}
+
+/** Permission `screenshot`. Null when the user cancels. */
+interface SunmaoScreenshot {
+  /** The complete interface, with annotations. Doing `action` is up to the plugin. */
+  capture(options?: { shadow?: boolean }): Promise<{ action: "copy" | "save"; image: SunmaoImage } | null>;
+  /** Choosing a window, a rectangle or a display, nothing more. */
+  select(options?: { shadow?: boolean }): Promise<SunmaoImage | null>;
+  selectRegion(): Promise<SunmaoImage | null>;
+  selectWindow(): Promise<SunmaoImage | null>;
+  fullScreen(options?: { display?: number }): Promise<SunmaoImage>;
+  region(frame: Frame): Promise<SunmaoImage>;
+}
+
+/** Permission `selection`. */
+interface SunmaoSelection {
+  /** The text selected in the app in front. */
+  text(options?: {
+    /** Press Command-C if the app does not tell; the clipboard is put back. Default true. */
+    copy?: boolean;
+  }): Promise<string | null>;
+}
+
+/** Permission `ui`. */
+interface PickItem { title: string; subtitle?: string; value?: any }
+interface ShelfCard {
+  id: string;
+  kind: "text" | "image" | "files";
+  text?: string;
+  length?: number;
+  imageText?: string;
+  files?: string[];
+  clip?: string;
+  width?: number;
+  height?: number;
+  app?: string | null;
+  bundleId?: string | null;
+  /** As from `Date.now()`. */
+  date?: number;
+  pinned?: boolean;
+}
+interface ShelfChoice { ids: string[]; plain: boolean }
+/** Either a title, or `separator: true` alone. */
+interface MenuEntry { title?: string; onClick?: () => void; checked?: boolean; separator?: boolean }
+interface SunmaoUI {
+  /** A short message near the bottom of the screen. */
+  hud(text: string, options?: { duration?: number }): void;
+  /** A searchable list. Null when cancelled. */
+  pick(options: { items: PickItem[]; placeholder?: string }): Promise<PickItem | null>;
+  /** Cards along the bottom of the screen. Called while open, it closes. */
+  shelf(options: {
+    items: ShelfCard[];
+    placeholder?: string;
+    /** Lets the shelf stay open; gets the choices made meanwhile. */
+    onChoose?: (choice: ShelfChoice) => void;
+    onPin?: (id: string, pinned: boolean) => void;
+    onRemove?: (id: string) => void;
+    onClear?: () => void;
+  }): Promise<ShelfChoice | null>;
+  updateShelf(items: ShelfCard[]): void;
+  /** The system's magnifier. Null when cancelled. */
+  pickColor(): Promise<{ hex: string; red: number; green: number; blue: number } | null>;
+  /** Floats an image above everything. */
+  pin(image: SunmaoImage, options?: Point): { close(): void };
+  /** `symbol` is the name of an SF Symbol. */
+  statusItem(options: { title?: string; symbol?: string; menu?: MenuEntry[]; onClick?: () => void }): {
+    /** What is left out stays, null removes it. */
+    update(changes: { title?: string | null; symbol?: string | null; menu?: MenuEntry[] | null }): void;
+    remove(): void;
+  };
+}
+
+/** Permission `window`. */
+interface SunmaoWindow {
+  id: number;
+  app: string;
+  bundleId: string | null;
+  pid: number;
+  title: string;
+  frame: Frame;
+}
+type WindowOrId = SunmaoWindow | number;
+interface SunmaoWindows {
+  focused(): SunmaoWindow | null;
+  /** On screen, front to back. */
+  list(): SunmaoWindow[];
+  at(x: number, y: number): (SunmaoWindow & { titleBar: boolean }) | null;
+  setFrame(window: WindowOrId, frame: Frame): void;
+  /** `duration` in seconds, default 0.2. */
+  animate(window: WindowOrId, frame: Frame, options?: { duration?: number }): Promise<void>;
+  /** Shows where a window is about to go; null takes it away. */
+  preview(frame: Frame | null, options?: { from?: Frame; symbol?: string }): void;
+  minimize(window: WindowOrId): void;
+  focus(window: WindowOrId): void;
+  /** `visibleFrame` is without the menu bar and the Dock. */
+  screens(): { index: number; main: boolean; frame: Frame; visibleFrame: Frame }[];
+}
+
+declare const sunmao: {
+  readonly apiVersion: number;
+  readonly plugin: { readonly id: string; readonly name: string; readonly version: string };
+  readonly apps: SunmaoApps;
+  readonly clipboard: SunmaoClipboard;
+  readonly gesture: SunmaoGesture;
+  readonly hotkey: SunmaoHotkey;
+  readonly http: SunmaoHttp;
+  readonly image: SunmaoImages;
+  readonly input: SunmaoInput;
+  readonly notify: SunmaoNotify;
+  readonly ocr: SunmaoOcr;
+  readonly power: SunmaoPower;
+  readonly screenshot: SunmaoScreenshot;
+  readonly selection: SunmaoSelection;
+  readonly settings: SunmaoSettings;
+  readonly storage: SunmaoStorage;
+  readonly ui: SunmaoUI;
+  readonly window: SunmaoWindows;
+};
+
+/** Goes to the plugin's log. */
+declare const console: {
+  debug(...values: any[]): void;
+  log(...values: any[]): void;
+  info(...values: any[]): void;
+  warn(...values: any[]): void;
+  error(...values: any[]): void;
+};
+declare function setTimeout(callback: (...none: any[]) => void, milliseconds?: number): number;
+declare function setInterval(callback: (...none: any[]) => void, milliseconds: number): number;
+declare function clearTimeout(id: number | null | undefined): void;
+declare function clearInterval(id: number | null | undefined): void;

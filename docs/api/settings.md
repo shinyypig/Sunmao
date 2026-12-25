@@ -41,6 +41,7 @@ Anything a user might want to change is a setting, especially every hot key.
 | `text` | text field | string | `""` |
 | `number` | number field | number, not necessarily whole | `0` |
 | `select` | menu | the value of one of the `options` | the first option |
+| `secret` | password field | string, `""` for none | always `""` |
 | `hotkey` | shortcut recorder | [key combo](hotkey.md#key-combos) string, `""` for none | `""` |
 
 | Field | Types | Meaning |
@@ -49,22 +50,23 @@ Anything a user might want to change is a setting, especially every hot key.
 | `type` | all, required | One of the types above. |
 | `title` | all, required | The label next to the control. |
 | `description` | all | A longer explanation under the control. |
-| `default` | all | The value until the user chooses another. Must fit the type. |
+| `default` | all but `secret` | The value until the user chooses another. Must fit the type. |
 | `options` | `select`, required | Not empty. Each entry is a bare value, which is then also its title, or `{"value", "title"}`. Values are strings, numbers or booleans. |
 | `min`, `max` | `number` | Limits, both included. A value beyond them is moved to the nearest one. |
 | `step` | `number` | How much one step of the control changes the value. Values between steps are allowed. |
-| `placeholder` | `text` | Shown while the field is empty. |
+| `placeholder` | `text`, `secret` | Shown while the field is empty. |
 
 A mistake keeps the plugin from loading, with one of these errors:
 
 - `manifest.json: every setting needs a "key" string`
 - `manifest.json: two settings use the key "..."`
 - `manifest.json: setting "...": ...`, followed by
-  - `"type" must be one of toggle, text, number, select, hotkey`
+  - `"type" must be one of toggle, text, number, select, hotkey, secret`
   - `needs a "title" string`
   - `a select needs an "options" array`, `"options" must not be empty`,
     `each option must be a string, a number, or {"value", "title"}`
   - `"default" must be a boolean, a number or a string`
+  - `a secret cannot have a default: the manifest is public`
   - `the default does not fit the type ...`
   - `the default must be one of the options`
   - `"min" must be a number` (likewise `max`, `step`)
@@ -74,6 +76,17 @@ A mistake keeps the plugin from loading, with one of these errors:
 Not checked: `description` or `placeholder` of the wrong type is ignored, and
 an invalid key combo as the default of a hotkey only shows when it is
 registered.
+
+### Secrets
+
+Use `secret` for passwords, tokens and API keys. The value is kept in the user's
+login keychain instead of a file, and the settings page never shows it again. The
+plugin reads it with `get` like any other setting and can store one itself with
+`set`. Never write it to the log or to `sunmao.storage`.
+
+```json
+{ "key": "token", "type": "secret", "title": "API key", "placeholder": "sk-..." }
+```
 
 ## get(key) -> boolean | number | string
 

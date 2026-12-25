@@ -42,7 +42,7 @@ my-plugin/
 | `icon` | no | Name of an SF Symbol that stands for the plugin, such as `"bolt"`. A file `icon.png` in the folder takes precedence. |
 | `main` | no | Entry script inside the folder. Defaults to `main.js`. |
 | `permissions` | no | The namespaces the plugin uses, from the table below. |
-| `hosts` | no | Host names `sunmao.http` may contact: exact, or `*.example.com`. |
+| `hosts` | no | Host names `sunmao.http` may contact and `sunmao.apps.open` may open: exact, or `*.example.com`. |
 | `settings` | no | What the user can change, see [Settings](#settings). |
 
 Ask for the permissions the plugin needs and no others. The user reads the
@@ -104,6 +104,9 @@ plugin.
 | [`sunmao.settings`](api/settings.md) | none | The values of the plugin's settings: `get`, `all`, `set`, `onChange`, `bindHotkey` | |
 | [`sunmao.storage`](api/storage.md) | none | Persistent key-value store: `get`, `set`, `remove`, `keys` | |
 | [`sunmao.image`](api/image.md) | none | Save and release image handles | |
+| [`sunmao.apps`](api/apps.md) | `apps` | Running apps, switching and starting, opening web pages | |
+| [`sunmao.power`](api/power.md) | `power` | Keep the Mac awake | |
+| [`sunmao.selection`](api/selection.md) | `selection` | Read the text selected in any app | Accessibility |
 | [`sunmao.gesture`](api/gesture.md) | `gesture` | Trackpad taps and swipes with N fingers | |
 | [`sunmao.hotkey`](api/hotkey.md) | `hotkey` | Global keyboard shortcuts | |
 | [`sunmao.input`](api/input.md) | `input` | Synthesize mouse and keyboard input | Accessibility |
@@ -111,7 +114,7 @@ plugin.
 | [`sunmao.ocr`](api/ocr.md) | `ocr` | Recognize text in an image | |
 | [`sunmao.clipboard`](api/clipboard.md) | `clipboard` | Read, write and watch the clipboard | |
 | [`sunmao.window`](api/window.md) | `window` | Find, move, resize and focus windows | Accessibility |
-| [`sunmao.ui`](api/ui.md) | `ui` | HUD, picker, shelf of cards, pinned images, menu bar items | |
+| [`sunmao.ui`](api/ui.md) | `ui` | HUD, picker, shelf of cards, pinned images, menu bar items, color picker | |
 | [`sunmao.http`](api/http.md) | `http` | HTTPS requests to the declared hosts | |
 | [`sunmao.notify`](api/notify.md) | `notify` | User notifications | Notifications |
 
@@ -128,6 +131,14 @@ Conventions that hold everywhere:
 - Errors say what was wrong and, where possible, how to fix it. Using a
   namespace the manifest does not list throws an error naming the
   permission to add.
+
+[sunmao.d.ts](sunmao.d.ts) has all of it in one file, as TypeScript definitions.
+Check a plugin against it before running it; this finds misspelled functions,
+wrong arguments, and missing or unused permissions:
+
+```bash
+node Scripts/check-plugins.js path/to/my-plugin
+```
 
 ## Installing and publishing
 

@@ -45,9 +45,24 @@ enum PermissionCatalog {
             symbolName: "network", kind: .sensitive
         ),
         PermissionInfo(
+            id: "selection", title: "Read Selected Text",
+            explanation: "Can read the text you have selected in any app, at any time.",
+            symbolName: "selection.pin.in.out", kind: .sensitive
+        ),
+        PermissionInfo(
             id: "window", title: "Manage Windows",
             explanation: "Can see the titles of all open windows, and move, resize and focus them.",
             symbolName: "macwindow.on.rectangle", kind: .sensitive
+        ),
+        PermissionInfo(
+            id: "apps", title: "See and Open Apps",
+            explanation: "Can see which apps are running, open and hide them, and open pages of the hosts it declares.",
+            symbolName: "square.grid.2x2", kind: .ordinary
+        ),
+        PermissionInfo(
+            id: "power", title: "Keep the Mac Awake",
+            explanation: "Can keep the screen on and the Mac from sleeping by itself.",
+            symbolName: "cup.and.saucer", kind: .ordinary
         ),
         PermissionInfo(
             id: "gesture", title: "Trackpad Gestures",
@@ -71,7 +86,7 @@ enum PermissionCatalog {
         ),
         PermissionInfo(
             id: "ui", title: "Show Its Own Interface",
-            explanation: "Can show messages, lists, floating images and menu bar items.",
+            explanation: "Can show messages, lists, floating images and menu bar items, and let you pick a color.",
             symbolName: "rectangle.on.rectangle", kind: .ordinary
         ),
     ]

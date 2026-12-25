@@ -22,8 +22,9 @@ plugins are tenons, and they fit together without nails.
 - Keeps a misbehaving plugin from stalling the Mac: each plugin runs on its
   own queue and a script that does not return is interrupted.
 - Gives plugins a small API: trackpad gestures, hot keys, synthesized
-  input, screenshots, OCR, clipboard, windows, HTTP to declared hosts,
-  notifications, and a few interface building blocks.
+  input, screenshots, OCR, clipboard, selected text, windows, apps, keeping
+  the Mac awake, HTTP to declared hosts, notifications, and a few interface
+  building blocks. [docs/sunmao.d.ts](docs/sunmao.d.ts) has all of it.
 
 To write a plugin, or to have an AI write one, start at
 [docs/PLUGINS.md](docs/PLUGINS.md). Example plugins are in

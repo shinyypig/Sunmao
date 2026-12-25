@@ -2,6 +2,7 @@
 /// alphabetical order of the namespace.
 enum ModuleRegistry {
     static let all: [HostModule.Type] = [
+        AppsModule.self,
         ClipboardModule.self,
         GestureModule.self,
         HotkeyModule.self,
@@ -10,7 +11,9 @@ enum ModuleRegistry {
         InputModule.self,
         NotifyModule.self,
         OCRModule.self,
+        PowerModule.self,
         ScreenshotModule.self,
+        SelectionModule.self,
         SettingsModule.self,
         StorageModule.self,
         UIModule.self,

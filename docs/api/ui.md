@@ -132,6 +132,17 @@ preview, typing searches, Escape goes back a step or closes.
 Shows other items in the plugin's open shelf, keeping search and selection. Does
 nothing if it is not open.
 
+## pickColor() -> Promise<{hex, red, green, blue} | null>
+
+Shows the system's magnifier, and resolves with the color the user clicks: `hex`
+such as `"#1a2b3c"`, and the parts from 0 to 255, in sRGB. `null` when cancelled
+with Escape.
+
+```js
+const color = await sunmao.ui.pickColor();
+if (color) console.log(color.hex);
+```
+
 ## pin(image, options?) -> {close()}
 
 Shows an image in a borderless window that floats above other windows on all

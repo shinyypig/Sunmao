@@ -8,6 +8,7 @@ import JavaScriptCore
 ///     sunmao.ui.shelf({items, placeholder, onChoose, onPin, onRemove, onClear})
 ///         -> Promise<{ids, plain} | null>
 ///     sunmao.ui.updateShelf(items)
+///     sunmao.ui.pickColor()                                -> Promise<{hex, red, green, blue} | null>
 ///     sunmao.ui.pin(image, {x, y})                         -> {close()}
 ///     sunmao.ui.statusItem({title, symbol, menu, onClick}) -> {update(changes), remove()}
 ///
@@ -61,6 +62,18 @@ final class UIModule: HostModule {
             DispatchQueue.main.async { [owner = self.owner] in ShelfPanel.update(items, owner: owner) }
             return nil
         }
+        namespace.setFunction("pickColor") { [unowned self] _ in
+            self.context.makePromise(in: JSContext.current()) { settle in
+                DispatchQueue.main.async {
+                    let sampler = NSColorSampler()
+                    sampler.show { color in
+                        // Mentioned here so that it lives until it is done.
+                        _ = sampler
+                        settle(.success(color.flatMap(UIModule.describe) ?? NSNull()))
+                    }
+                }
+            }
+        }
         namespace.setFunction("pin") { [unowned self] arguments in try self.pin(arguments) }
         namespace.setFunction("statusItem") { [unowned self] arguments in try self.statusItem(arguments) }
     }
@@ -76,6 +89,18 @@ final class UIModule: HostModule {
             ShelfPanel.dismiss(owner: owner)
             HUDOverlay.shared.dismiss(owner: owner)
         }
+    }
+
+    /// In sRGB, whatever the display's own color space.
+    static func describe(_ color: NSColor) -> [String: Any]? {
+        guard let color = color.usingColorSpace(.sRGB) else { return nil }
+        let parts = [color.redComponent, color.greenComponent, color.blueComponent].map {
+            Int((min(max($0, 0), 1) * 255).rounded())
+        }
+        return [
+            "hex": "#" + parts.map { String(format: "%02x", $0) }.joined(),
+            "red": parts[0], "green": parts[1], "blue": parts[2],
+        ]
     }
 
     private func makeID() -> Int {
