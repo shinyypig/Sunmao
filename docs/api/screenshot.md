@@ -15,18 +15,39 @@ Rejections any function can produce:
 - `could not start screencapture: ...`
 - `the captured image could not be read`
 
+## capture({shadow = false}) -> Promise<{action, image} | null>
+
+The complete screenshot interface. The screen freezes and dims, and the
+window under the pointer lights up, or the whole display where there is no
+window.
+
+- A double click chooses it and finishes with `action: "copy"`.
+- A click chooses it and keeps it on screen with a toolbar: rectangle,
+  arrow, pen, text and pixelate, colors, undo, and the buttons Save and Copy.
+- A drag chooses a rectangle, within one display, and opens the same toolbar.
+- A right click goes back to choosing, or cancels while choosing. Escape
+  cancels. Cancelling resolves with `null`.
+
+`action` is `"save"` or `"copy"`: what the user asked for. Doing it is up to
+the plugin. `image` includes what was drawn.
+
+A window is captured whole, also where other windows cover it, with
+transparent corners. `shadow`: boolean, whether to add a shadow around a
+captured window. Rectangles and displays never have one.
+
+```js
+const result = await sunmao.screenshot.capture();
+if (result?.action === "save") await sunmao.image.save(result.image);
+if (result?.action === "copy") sunmao.clipboard.writeImage(result.image);
+```
+
+Throws `options must be an object, like {shadow: true}` or
+`shadow must be true or false`. Rejects like `selectRegion`.
+
 ## select({shadow = false}) -> Promise<image | null>
 
-Sunmao's own selection, the way screenshot tools usually work: the screen
-dims and the window under the pointer lights up, with its size shown.
-
-- A click captures that window: all of it, also where other windows cover
-  it, without the desktop behind its rounded corners.
-- A drag captures the dragged rectangle instead.
-- Escape or a right click cancels, and the promise resolves with `null`.
-
-`shadow`: boolean. Whether a captured window keeps its shadow. Rectangles
-never have one.
+The same way of choosing, without the toolbar: a click or a drag finishes at
+once. For plugins that do something else with the picture, such as OCR.
 
 ```js
 const image = await sunmao.screenshot.select();
@@ -34,10 +55,7 @@ if (image) sunmao.clipboard.writeImage(image);
 ```
 
 Prefer this over `selectRegion` and `selectWindow` unless the plugin needs
-exactly one of the two.
-
-Throws `options must be an object, like {shadow: true}` or
-`shadow must be true or false`. Rejects like `selectRegion`.
+exactly one of the two. Throws and rejects like `capture`.
 
 ## selectRegion() -> Promise<image | null>
 

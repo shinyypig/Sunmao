@@ -149,8 +149,8 @@ Each of these is a complete plugin in a few dozen lines:
 - [`hello`](../plugins/hello): the minimum.
 - [`middle-click`](../plugins/middle-click): gesture and input; subscribes
   again when a setting changes.
-- [`screenshot`](../plugins/screenshot): a hot key setting, the window-or-rectangle
-  selection, clipboard, saving a file.
+- [`screenshot`](../plugins/screenshot): a hot key setting, the screenshot
+  interface with annotations, clipboard, saving a file.
 - [`clipboard-history`](../plugins/clipboard-history): clipboard, storage,
   picker, paste; reads settings where they are used.
 - [`window-snap`](../plugins/window-snap): one hot key setting per action, and

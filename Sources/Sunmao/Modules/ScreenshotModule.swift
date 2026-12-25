@@ -2,10 +2,10 @@ import CoreGraphics
 import Foundation
 import JavaScriptCore
 
-/// `sunmao.screenshot`: captures the screen with the system's own
-/// `screencapture` tool. `select` puts Sunmao's own selection in front of
-/// it; the other interactive functions use the tool's.
+/// `sunmao.screenshot`: captures the screen. `capture` and `select` use
+/// Sunmao's own selection; the rest runs the system's `screencapture` tool.
 ///
+///     sunmao.screenshot.capture({shadow})  -> Promise<{action, image} | null>
 ///     sunmao.screenshot.select({shadow})             -> Promise<image | null>
 ///     sunmao.screenshot.selectRegion()               -> Promise<image | null>
 ///     sunmao.screenshot.selectWindow()               -> Promise<image | null>
@@ -26,18 +26,12 @@ final class ScreenshotModule: HostModule {
     }
 
     func install(into namespace: JSValue) {
+        namespace.setFunction("capture") { [unowned self] arguments in
+            self.select(shadow: try Self.shadowOption(arguments), edits: true)
+        }
+
         namespace.setFunction("select") { [unowned self] arguments in
-            var shadow = false
-            if let options = arguments.value(at: 0) {
-                guard options.isObject else {
-                    throw PluginError("options must be an object, like {shadow: true}")
-                }
-                if let value = options.objectForKeyedSubscript("shadow"), !value.isUndefined, !value.isNull {
-                    guard value.isBoolean else { throw PluginError("shadow must be true or false") }
-                    shadow = value.toBool()
-                }
-            }
-            return self.select(shadow: shadow)
+            self.select(shadow: try Self.shadowOption(arguments), edits: false)
         }
 
         // -s keeps the space bar from switching to window selection: the
@@ -108,9 +102,22 @@ final class ScreenshotModule: HostModule {
         }
     }
 
-    /// Lets the user pick a window or drag a rectangle on Sunmao's own
-    /// overlay, then captures exactly that.
-    private func select(shadow: Bool) -> JSValue {
+    private static func shadowOption(_ arguments: [JSValue]) throws -> Bool {
+        guard let options = arguments.value(at: 0) else { return false }
+        guard options.isObject else {
+            throw PluginError("options must be an object, like {shadow: true}")
+        }
+        guard let value = options.objectForKeyedSubscript("shadow"), !value.isUndefined, !value.isNull else {
+            return false
+        }
+        guard value.isBoolean else { throw PluginError("shadow must be true or false") }
+        return value.toBool()
+    }
+
+    /// Runs Sunmao's own selection. With `edits` the user can draw on the
+    /// picture and says what to do with it, so the promise is for
+    /// `{action, image}` instead of the image alone.
+    private func select(shadow: Bool, edits: Bool) -> JSValue {
         context.makePromise(in: JSContext.current()) { settle in
             guard Permission.screenRecording.isGranted else {
                 settle(.failure(PluginError("Screen Recording permission is not granted to Sunmao")))
@@ -122,25 +129,27 @@ final class ScreenshotModule: HostModule {
             }
             isSelecting = true
             let context = self.context
-            DispatchQueue.main.async { [weak self] in
-                SelectionOverlay.present { choice in
-                    // Give the overlay a moment to leave the screen, so that
-                    // its dimming is not in the picture.
-                    context.queue.asyncAfter(deadline: .now() + 0.12) {
-                        guard let self, context.isAlive else { return InteractiveSelection.end() }
-                        self.isSelecting = false
-                        switch choice {
-                        case nil:
-                            InteractiveSelection.end()
-                            settle(.success(NSNull()))
-                        case .window(let id):
-                            // -l captures the whole window, also where other
-                            // windows cover it. -o leaves out its shadow.
-                            self.run(["-l", String(id)] + (shadow ? [] : ["-o"]), interactive: true, settle)
-                        case .region(let rect):
-                            self.run(["-R", DisplayGeometry.argument(for: rect)], interactive: true, settle)
-                        }
+            Task { @MainActor [weak self] in
+                let grabber: ScreenGrabber
+                do {
+                    grabber = try await ScreenGrabber.freeze()
+                } catch {
+                    InteractiveSelection.end()
+                    context.perform { self?.isSelecting = false }
+                    settle(.failure(PluginError("the screen could not be captured: \(error.localizedDescription)")))
+                    return
+                }
+                guard context.isAlive else { return InteractiveSelection.end() }
+                SelectionOverlay.present(grabber, edits: edits) { result in
+                    InteractiveSelection.end()
+                    context.perform { self?.isSelecting = false }
+                    guard let result else { return settle(.success(NSNull())) }
+                    var image = result.image
+                    if shadow, result.isWindow {
+                        image = ScreenshotRenderer.addingShadow(to: image, scale: result.scale) ?? image
                     }
+                    let handle = context.images.add(image, scale: result.scale)
+                    settle(.success(edits ? ["action": result.action.rawValue, "image": handle] : handle))
                 }
             }
         }

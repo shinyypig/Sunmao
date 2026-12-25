@@ -1,0 +1,218 @@
+import AppKit
+import SwiftUI
+
+/// What is being drawn on the screenshot, shared by canvas and toolbar.
+@MainActor
+@Observable
+final class ScreenshotEditorModel {
+    static let colors: [NSColor] = [.systemRed, .systemYellow, .systemBlue, .black, .white]
+
+    /// Nil at first: then a double click still copies.
+    var tool: AnnotationTool?
+    var color = ScreenshotEditorModel.colors[0]
+    var annotations: [Annotation] = []
+}
+
+/// Lies exactly over the captured picture and draws the annotations.
+final class AnnotationCanvas: NSView, NSTextFieldDelegate {
+    private let model: ScreenshotEditorModel
+    private let pixelated: NSImage?
+    private var current: Annotation?
+    private var field: NSTextField?
+    private var fieldColor = NSColor.systemRed
+
+    init(frame: CGRect, image: CGImage, model: ScreenshotEditorModel) {
+        self.model = model
+        pixelated = ScreenshotRenderer.pixelated(image, size: frame.size)
+        super.init(frame: frame)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    override var isFlipped: Bool { true }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    override func draw(_ dirtyRect: NSRect) {
+        for annotation in model.annotations + (current.map { [$0] } ?? []) {
+            annotation.draw(pixelated: pixelated, size: bounds.size)
+        }
+    }
+
+    // MARK: Drawing
+
+    override func mouseDown(with event: NSEvent) {
+        press(at: convert(event.locationInWindow, from: nil))
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        drag(to: convert(event.locationInWindow, from: nil))
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        release()
+    }
+
+    func press(at point: CGPoint) {
+        let wasTyping = field != nil
+        commitText()
+        guard let tool = model.tool else { return }
+        if tool == .text {
+            // A click outside the text being typed only ends it.
+            if !wasTyping { beginText(at: point) }
+        } else {
+            current = Annotation(tool: tool, color: model.color, points: [point])
+        }
+    }
+
+    func drag(to point: CGPoint) {
+        guard var annotation = current, let start = annotation.points.first else { return }
+        annotation.points = annotation.tool == .pen ? annotation.points + [point] : [start, point]
+        current = annotation
+        needsDisplay = true
+    }
+
+    func release() {
+        if let current, !current.isEmpty { model.annotations.append(current) }
+        current = nil
+        needsDisplay = true
+    }
+
+    func undo() {
+        if field != nil {
+            discardText()
+        } else if !model.annotations.isEmpty {
+            model.annotations.removeLast()
+        }
+        needsDisplay = true
+    }
+
+    // MARK: Text
+
+    var isTyping: Bool { field != nil }
+
+    /// True while an input method is still composing.
+    var isComposing: Bool {
+        (field?.currentEditor() as? NSTextView)?.hasMarkedText() ?? false
+    }
+
+    private func beginText(at point: CGPoint) {
+        let height = ceil(Annotation.font.boundingRectForFont.height) + 4
+        let field = NSTextField(frame: CGRect(
+            x: point.x, y: point.y - height / 2,
+            width: max(bounds.maxX - point.x, 120), height: height))
+        field.font = Annotation.font
+        field.textColor = model.color
+        field.drawsBackground = false
+        field.isBordered = false
+        field.focusRingType = .none
+        field.placeholderString = "Text"
+        field.delegate = self
+        addSubview(field)
+        self.field = field
+        fieldColor = model.color
+        window?.makeKey()
+        window?.makeFirstResponder(field)
+    }
+
+    /// Return ends the text.
+    func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+        guard selector == #selector(NSResponder.insertNewline(_:)) else { return false }
+        commitText()
+        return true
+    }
+
+    /// Turns the text being typed into an annotation.
+    func commitText() {
+        guard let field else { return }
+        self.field = nil
+        let annotation = Annotation(
+            // Text fields draw their text 2 points in from the edge.
+            tool: .text, color: fieldColor, points: [CGPoint(x: field.frame.minX + 2, y: field.frame.minY)],
+            text: field.stringValue)
+        field.removeFromSuperview()
+        if !annotation.isEmpty { model.annotations.append(annotation) }
+        needsDisplay = true
+    }
+
+    func discardText() {
+        field?.removeFromSuperview()
+        field = nil
+    }
+}
+
+/// Tools, colors, undo, and the two ways to finish.
+struct ScreenshotToolbar: View {
+    let model: ScreenshotEditorModel
+    let undo: () -> Void
+    let save: () -> Void
+    let copy: () -> Void
+
+    private static let label = Color(nsColor: .labelColor)
+
+    var body: some View {
+        HStack(spacing: 4) {
+            ForEach(AnnotationTool.allCases, id: \.self) { tool in
+                let isSelected = model.tool == tool
+                Button { model.tool = isSelected ? nil : tool } label: {
+                    glyph(tool.symbolName)
+                        .foregroundStyle(isSelected ? .white : Self.label)
+                        .background(isSelected ? Color.accentColor : .clear, in: RoundedRectangle(cornerRadius: 6))
+                }
+                .help(tool.label)
+                .accessibilityLabel(tool.label)
+            }
+            divider
+            ForEach(ScreenshotEditorModel.colors, id: \.self) { color in
+                Button { model.color = color } label: {
+                    Circle()
+                        .fill(Color(nsColor: color))
+                        .overlay(Circle().stroke(Self.label.opacity(0.25), lineWidth: 1))
+                        .frame(width: 14, height: 14)
+                        .padding(3)
+                        .overlay(Circle().stroke(model.color == color ? Color.accentColor : .clear, lineWidth: 2))
+                        .contentShape(Circle())
+                }
+                .accessibilityLabel(color.accessibilityName)
+            }
+            divider
+            Button(action: undo) { glyph("arrow.uturn.backward").foregroundStyle(Self.label) }
+                .help("Undo")
+                .accessibilityLabel("Undo")
+            divider
+            Button(action: save) { finish("Save", "square.and.arrow.down", filled: false) }
+            Button(action: copy) { finish("Copy", "doc.on.doc", filled: true) }
+        }
+        .buttonStyle(.plain)
+        .padding(6)
+        .background(Color(nsColor: .windowBackgroundColor), in: RoundedRectangle(cornerRadius: 10))
+        .overlay(RoundedRectangle(cornerRadius: 10).stroke(Self.label.opacity(0.15), lineWidth: 1))
+        .fixedSize()
+    }
+
+    private func glyph(_ symbol: String) -> some View {
+        Image(systemName: symbol)
+            .font(.system(size: 14))
+            .frame(width: 28, height: 26)
+            .contentShape(Rectangle())
+    }
+
+    private var divider: some View {
+        Rectangle().fill(Self.label.opacity(0.15)).frame(width: 1, height: 18).padding(.horizontal, 3)
+    }
+
+    private func finish(_ title: String, _ symbol: String, filled: Bool) -> some View {
+        Label(title, systemImage: symbol)
+            .font(.system(size: 12, weight: .medium))
+            .foregroundStyle(filled ? .white : Self.label)
+            .padding(.horizontal, 9)
+            .frame(height: 26)
+            .background(filled ? Color.accentColor : Self.label.opacity(0.08), in: RoundedRectangle(cornerRadius: 6))
+            .contentShape(Rectangle())
+    }
+}
+
+/// Reacts to the first click even if the overlay is not the key window.
+final class ToolbarHostingView: NSHostingView<ScreenshotToolbar> {
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+}
