@@ -1,13 +1,17 @@
-// Draws Resources/AppIcon.icns. Run after changing the mark:
+// Draws Resources/AppIcon.icns and docs/icon.png. Run after changing the mark:
 //
 //   Scripts/make-icon.sh
 import AppKit
 
-/// The icon on Apple's grid: a rounded square of 824 in a canvas of 1024.
+/// The icon on Apple's grid: a rounded square of 824 in a canvas of 1024 with
+/// a small shadow. macOS recognizes this shape and gives it its own finish;
+/// anything else ends up on a gray tile. The block has to be opaque, so it is
+/// drawn whole, and the tail on top of it.
 func drawIcon(_ context: CGContext, side: CGFloat) {
     context.scaleBy(x: side / 1024, y: side / 1024)
     let rect = CGRect(x: 100, y: 100, width: 824, height: 824)
-    let corner: CGFloat = 186
+    let corner: CGFloat = 185.4
+    let block = CGPath(roundedRect: rect, cornerWidth: corner, cornerHeight: corner, transform: nil)
     func color(_ hex: Int, _ alpha: CGFloat = 1) -> CGColor {
         CGColor(srgbRed: CGFloat(hex >> 16 & 255) / 255, green: CGFloat(hex >> 8 & 255) / 255,
                 blue: CGFloat(hex & 255) / 255, alpha: alpha)
@@ -25,33 +29,46 @@ func drawIcon(_ context: CGContext, side: CGFloat) {
         context.restoreGState()
     }
 
-    // Both pieces have a color of their own, so that neither gets lost on a
+    // Celadon and dai, the blue black of painted eyebrows: one light, one
+    // dark, both muted, and each half of the area. Neither gets lost on a
     // light or a dark background. They touch; the contrast makes the seam.
-    let (tail, socket) = JointMark.pieces(in: rect, corner: corner, gap: 0.01)
-    fill(socket, from: 0x6A5BFF, to: 0x4316B8)
-    // The tail lies a little above the socket.
     context.saveGState()
-    context.addPath(socket)
-    context.clip()
     context.setShadow(
-        offset: CGSize(width: 10 * side / 1024, height: -8 * side / 1024), blur: 36 * side / 1024,
-        color: color(0, 0.35))
-    context.addPath(tail)
-    context.setFillColor(color(0x35C9E8))
+        offset: CGSize(width: 0, height: -10 * side / 1024), blur: 10 * side / 1024, color: color(0, 0.3))
+    context.addPath(block)
+    context.setFillColor(color(0x465A65))
     context.fillPath()
     context.restoreGState()
-    fill(tail, from: 0x8CF5D8, to: 0x35C9E8)
+    fill(block, from: 0x5B707B, to: 0x465A65)
+
+    // The tail lies a little above the socket.
+    let tail = JointMark.pieces(in: rect, corner: corner, gap: 0).tail
+    context.saveGState()
+    context.addPath(block)
+    context.clip()
+    context.setShadow(
+        offset: CGSize(width: 10 * side / 1024, height: -8 * side / 1024), blur: 30 * side / 1024,
+        color: color(0, 0.2))
+    context.addPath(tail)
+    context.setFillColor(color(0x9DBBAE))
+    context.fillPath()
+    context.restoreGState()
+    fill(tail, from: 0xB9CFC4, to: 0x9DBBAE)
+}
+
+func writeIcon(side: Int, to file: URL) {
+    let bitmap = NSBitmapImageRep(
+        bitmapDataPlanes: nil, pixelsWide: side, pixelsHigh: side, bitsPerSample: 8, samplesPerPixel: 4,
+        hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+    drawIcon(NSGraphicsContext(bitmapImageRep: bitmap)!.cgContext, side: CGFloat(side))
+    try! bitmap.representation(using: .png, properties: [:])!.write(to: file)
 }
 
 let folder = URL(fileURLWithPath: CommandLine.arguments[1])
 for points in [16, 32, 128, 256, 512] {
     for scale in [1, 2] {
-        let side = points * scale
-        let bitmap = NSBitmapImageRep(
-            bitmapDataPlanes: nil, pixelsWide: side, pixelsHigh: side, bitsPerSample: 8, samplesPerPixel: 4,
-            hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
-        drawIcon(NSGraphicsContext(bitmapImageRep: bitmap)!.cgContext, side: CGFloat(side))
         let name = "icon_\(points)x\(points)\(scale == 2 ? "@2x" : "").png"
-        try! bitmap.representation(using: .png, properties: [:])!.write(to: folder.appendingPathComponent(name))
+        writeIcon(side: points * scale, to: folder.appendingPathComponent(name))
     }
 }
+writeIcon(side: 256, to: URL(fileURLWithPath: CommandLine.arguments[2]))

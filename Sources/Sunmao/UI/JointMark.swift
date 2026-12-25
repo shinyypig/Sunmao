@@ -5,7 +5,7 @@ import CoreGraphics
 /// About page all draw it from here.
 enum JointMark {
     /// The piece with the tail (榫) and the one with the socket (卯) in `rect`,
-    /// with `gap` between them. y points up or down, the mark is symmetrical.
+    /// with `gap` between them, or touching if it is 0. y points up or down, the mark is symmetrical.
     static func pieces(in rect: CGRect, corner: CGFloat, gap: CGFloat) -> (tail: CGPath, socket: CGPath) {
         let block = CGPath(roundedRect: rect, cornerWidth: corner, cornerHeight: corner, transform: nil)
         func point(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
@@ -20,6 +20,7 @@ enum JointMark {
             point(end, 0.76), point(neck, 0.64), point(neck, 1.1), point(-0.1, 1.1),
         ])
         seam.closeSubpath()
+        guard gap > 0 else { return (block.intersection(seam), block.subtracting(seam)) }
         let line = seam.copy(strokingWithWidth: gap, lineCap: .butt, lineJoin: .round, miterLimit: 4)
         return (
             block.intersection(seam).subtracting(line),
