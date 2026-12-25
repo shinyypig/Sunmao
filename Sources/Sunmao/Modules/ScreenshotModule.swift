@@ -33,7 +33,7 @@ final class ScreenshotModule: HostModule {
         }
 
         namespace.setFunction("fullScreen") { [unowned self] arguments in
-            let displays = ScreenGeometry.displays()
+            let displays = DisplayGeometry.displays()
             var index = 0
             if let options = arguments.value(at: 0) {
                 guard options.isObject else {
@@ -72,10 +72,10 @@ final class ScreenshotModule: HostModule {
             guard rect.size.width > 0, rect.size.height > 0 else {
                 throw PluginError("region.width and region.height must be greater than 0")
             }
-            guard ScreenGeometry.displays().contains(where: { $0.intersects(rect) }) else {
+            guard DisplayGeometry.displays().contains(where: { $0.intersects(rect) }) else {
                 throw PluginError("region does not overlap any display")
             }
-            return self.capture(["-R", ScreenGeometry.argument(for: rect)], interactive: false)
+            return self.capture(["-R", DisplayGeometry.argument(for: rect)], interactive: false)
         }
     }
 
@@ -135,7 +135,7 @@ final class ScreenshotModule: HostModule {
                     return
                 }
                 // The tool records the resolution in the file.
-                settle(.success(context.images.add(image, scale: scale ?? ScreenGeometry.mainScale())))
+                settle(.success(context.images.add(image, scale: scale ?? DisplayGeometry.mainScale())))
             }
 
             do {
@@ -169,16 +169,29 @@ private enum InteractiveSelection {
     }
 }
 
+extension ScreenshotModule {
+    /// The active displays in the order of the `display` index.
+    static func displayIDs() -> [CGDirectDisplayID] {
+        DisplayGeometry.displayIDs()
+    }
+}
+
 /// Display lookups through CoreGraphics, which unlike NSScreen may be used
 /// off the main thread.
-private enum ScreenGeometry {
+private enum DisplayGeometry {
     /// Frames of the active displays, the main one first.
     static func displays() -> [CGRect] {
+        displayIDs().map { CGDisplayBounds($0) }
+    }
+
+    /// The active displays, the main one first. This order defines the
+    /// display index used across the host API.
+    static func displayIDs() -> [CGDirectDisplayID] {
         var count: UInt32 = 0
         guard CGGetActiveDisplayList(0, nil, &count) == .success, count > 0 else { return [] }
         var ids = [CGDirectDisplayID](repeating: 0, count: Int(count))
         guard CGGetActiveDisplayList(count, &ids, &count) == .success else { return [] }
-        return ids.prefix(Int(count)).map { CGDisplayBounds($0) }
+        return Array(ids.prefix(Int(count)))
     }
 
     static func mainScale() -> CGFloat {

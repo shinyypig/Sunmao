@@ -1,0 +1,112 @@
+# sunmao.window
+
+Find, move and focus windows of other apps.
+
+Manifest: `"permissions": ["window"]`. The user must also have granted
+Sunmao the Accessibility permission. Without it every function throws
+`Accessibility permission is not granted to Sunmao`.
+
+All functions are synchronous and throw on failure.
+
+Coordinates are in points, with the origin at the top left of the main
+screen and y pointing down. Screens to the left of or above the main one have
+negative coordinates. A frame is `{x, y, width, height}`.
+
+A window is a plain object, a snapshot that does not update:
+
+```js
+{
+  id: 1234,                         // stable while the window exists
+  app: "Safari",
+  bundleId: "com.apple.Safari",     // null if the process has none
+  pid: 501,
+  title: "Example",                 // "" if unknown
+  frame: { x: 0, y: 30, width: 1200, height: 800 }
+}
+```
+
+## focused() -> window | null
+
+The focused window of the frontmost app. `null` if that app has no window, or
+is Sunmao itself. `id` is `0` in the rare case that the window cannot be
+identified; it can then not be passed to other functions.
+
+```js
+const window = sunmao.window.focused();
+if (window) console.log(window.app, window.title);
+```
+
+Throws `the window's app is not responding`.
+
+## list() -> [window]
+
+The normal windows on screen, front to back. Leaves out minimized windows,
+windows of hidden apps and on other Spaces, menus, floating panels and
+Sunmao's own windows. Some apps have invisible helper windows that do show
+up, usually without a title.
+
+```js
+const safari = sunmao.window.list().find((w) => w.bundleId === "com.apple.Safari");
+```
+
+It may have to ask each app for its window titles, so avoid calling it many
+times a second.
+
+## setFrame(window, frame)
+
+Moves and resizes a window. `window` is an object from `focused()` or
+`list()`, or its `id`. `frame` needs all four fields; width and height must be
+greater than 0.
+
+```js
+const window = sunmao.window.focused();
+if (window) sunmao.window.setFrame(window, { ...window.frame, x: 0, y: 30 });
+```
+
+Apps may adjust the size, for example to a minimum or to whole lines of text,
+without an error. Read the window again if the exact result matters.
+
+Throws:
+
+- `window must be a window from focused() or list(), or its id`
+- `frame must be {x, y, width, height}, all numbers`, `frame width and height
+  must be greater than 0`
+- `there is no window with id N; it may have been closed`
+- `window N cannot be controlled; it may be on another Space`
+- `the window is in full screen and cannot be moved`
+- `the window cannot be moved`, `the window cannot be resized` (a window with
+  a fixed size has then already been moved)
+- `the window's app is not responding`, `the window was closed`
+
+## focus(window)
+
+Brings a window to the front and gives it keyboard focus, restoring it if it
+is minimized. `window` is an object or an `id`, as in `setFrame`.
+
+```js
+const mail = sunmao.window.list().find((w) => w.app === "Mail");
+if (mail) sunmao.window.focus(mail);
+```
+
+Throws the same errors about `window` as `setFrame`, and `the window could not
+be raised` or `the window's app could not be brought to the front`. The switch
+takes a moment: `focused()` right after it may still return the old window.
+
+## screens() -> [{index, main, frame, visibleFrame}]
+
+The connected screens. The one with the menu bar comes first and has
+`main: true`. `visibleFrame` is `frame` without the menu bar and the Dock.
+
+```js
+const main = sunmao.window.screens().find((screen) => screen.main);
+console.log(main.visibleFrame.width);
+```
+
+`focused()` and `screens()` can throw `Sunmao is busy, try again`.
+
+## Limits
+
+- No events for windows opening, moving or closing.
+- Windows cannot be closed, minimized, or moved to another Space.
+- An app that does not answer blocks the call for about a second before it
+  throws.

@@ -1,0 +1,9 @@
+{
+  "id": "menubar-weather",
+  "name": "Menu Bar Weather",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "description": "Shows the current temperature in the menu bar, from Open-Meteo.",
+  "permissions": ["http", "ui"],
+  "hosts": ["api.open-meteo.com"]
+}
