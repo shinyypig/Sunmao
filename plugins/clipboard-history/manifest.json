@@ -1,0 +1,8 @@
+{
+  "id": "clipboard-history",
+  "name": "Clipboard History",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "description": "Remembers the last 50 texts you copied; Cmd+Shift+V picks one and pastes it.",
+  "permissions": ["clipboard", "hotkey", "input", "ui"]
+}

@@ -12,6 +12,7 @@ enum ModuleRegistry {
         OCRModule.self,
         ScreenshotModule.self,
         StorageModule.self,
+        UIModule.self,
         WindowModule.self,
     ]
 }
