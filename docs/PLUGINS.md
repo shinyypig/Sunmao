@@ -104,7 +104,7 @@ plugin.
 | [`sunmao.settings`](api/settings.md) | none | The values of the plugin's settings: `get`, `all`, `set`, `onChange`, `bindHotkey` | |
 | [`sunmao.storage`](api/storage.md) | none | Persistent key-value store: `get`, `set`, `remove`, `keys` | |
 | [`sunmao.image`](api/image.md) | none | Save and release image handles | |
-| [`sunmao.gesture`](api/gesture.md) | `gesture` | Trackpad taps with N fingers | |
+| [`sunmao.gesture`](api/gesture.md) | `gesture` | Trackpad taps and swipes with N fingers | |
 | [`sunmao.hotkey`](api/hotkey.md) | `hotkey` | Global keyboard shortcuts | |
 | [`sunmao.input`](api/input.md) | `input` | Synthesize mouse and keyboard input | Accessibility |
 | [`sunmao.screenshot`](api/screenshot.md) | `screenshot` | Capture a region, window or display | Screen Recording |
@@ -166,7 +166,7 @@ Each of these is a complete plugin in a few dozen lines:
   interface with annotations, clipboard, saving a file.
 - [`clipboard-history`](../plugins/clipboard-history): clipboard, storage,
   picker, paste; reads settings where they are used.
-- [`window-snap`](../plugins/window-snap): one hot key setting per action, and
-  windows.
+- [`window-snap`](../plugins/window-snap): swipes on title bars, one hot
+  key setting per action, and windows.
 - [`menubar-weather`](../plugins/menubar-weather): http, timer, menu bar item;
   fetches again when a setting changes.

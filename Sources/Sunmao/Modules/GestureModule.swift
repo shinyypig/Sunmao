@@ -3,12 +3,13 @@ import CoreGraphics
 import IOKit
 import JavaScriptCore
 
-/// `sunmao.gesture`: multi-finger taps on the trackpad.
+/// `sunmao.gesture`: multi-finger taps and swipes on the trackpad.
 ///
 ///     sunmao.gesture.onTap({fingers = 3, maxDuration = 0.7, maxMovement = 8}, callback)
 ///         -> unsubscribe
+///     sunmao.gesture.onSwipe({fingers = 2, minDistance = 15}, callback) -> unsubscribe
 ///
-/// Needs no system permission. AppKit has no global multi-finger tap event,
+/// Needs no system permission. AppKit has no global events for these,
 /// so this reads raw touches through a private framework; see `TouchMonitor`.
 final class GestureModule: HostModule {
     static let name = "gesture"
@@ -27,7 +28,13 @@ final class GestureModule: HostModule {
         namespace.setFunction("onTap") { [unowned self] arguments in
             let criteria = try GestureModule.criteria(from: arguments.value(at: 0))
             let callback = try arguments.function(at: 1, "callback")
-            return try self.subscribe(criteria, callback)
+            return try self.subscribe(.tap(criteria), callback)
+        }
+
+        namespace.setFunction("onSwipe") { [unowned self] arguments in
+            let criteria = try GestureModule.swipeCriteria(from: arguments.value(at: 0))
+            let callback = try arguments.function(at: 1, "callback")
+            return try self.subscribe(.swipe(criteria), callback)
         }
     }
 
@@ -38,43 +45,55 @@ final class GestureModule: HostModule {
 
     static func criteria(from options: JSValue?) throws -> TapCriteria {
         var criteria = TapCriteria()
-        guard let options else { return criteria }
-        guard options.isObject else {
-            throw PluginError("options must be an object, e.g. {fingers: 3}")
-        }
-
-        /// The option's value, or nil if it was left out.
-        func number(_ name: String, in range: ClosedRange<Double>, _ expected: String) throws -> Double? {
-            guard let value = options.objectForKeyedSubscript(name), !value.isUndefined, !value.isNull else {
-                return nil
-            }
-            guard value.isNumber, range.contains(value.toDouble()) else {
-                throw PluginError("\(name) must be \(expected)")
-            }
-            return value.toDouble()
-        }
-
-        let wholeNumber = "a whole number from 1 to 5"
-        if let fingers = try number("fingers", in: 1...5, wholeNumber) {
-            guard fingers == fingers.rounded() else { throw PluginError("fingers must be \(wholeNumber)") }
-            criteria.fingers = Int(fingers)
-        }
-        if let seconds = try number("maxDuration", in: 0.1...2, "a number of seconds from 0.1 to 2") {
+        if let fingers = try fingers(options, from: 1) { criteria.fingers = fingers }
+        if let seconds = try number(options, "maxDuration", in: 0.1...2, "a number of seconds from 0.1 to 2") {
             criteria.maxDuration = seconds
         }
-        if let millimetres = try number("maxMovement", in: 1...30, "a number of millimetres from 1 to 30") {
+        if let millimetres = try number(options, "maxMovement", in: 1...30, "a number of millimetres from 1 to 30") {
             criteria.maxMovement = millimetres
         }
         return criteria
     }
 
-    private func subscribe(_ criteria: TapCriteria, _ callback: JSValue) throws -> Any {
+    static func swipeCriteria(from options: JSValue?) throws -> SwipeCriteria {
+        var criteria = SwipeCriteria()
+        // One finger moves the pointer; that is no swipe.
+        if let fingers = try fingers(options, from: 2) { criteria.fingers = fingers }
+        if let millimetres = try number(options, "minDistance", in: 5...60, "a number of millimetres from 5 to 60") {
+            criteria.minDistance = millimetres
+        }
+        return criteria
+    }
+
+    private static func fingers(_ options: JSValue?, from minimum: Int) throws -> Int? {
+        let expected = "a whole number from \(minimum) to 5"
+        guard let fingers = try number(options, "fingers", in: Double(minimum)...5, expected) else { return nil }
+        guard fingers == fingers.rounded() else { throw PluginError("fingers must be \(expected)") }
+        return Int(fingers)
+    }
+
+    /// The option's value, or nil if it was left out.
+    private static func number(
+        _ options: JSValue?, _ name: String, in range: ClosedRange<Double>, _ expected: String
+    ) throws -> Double? {
+        guard let options else { return nil }
+        guard options.isObject else { throw PluginError("options must be an object, e.g. {fingers: 3}") }
+        guard let value = options.objectForKeyedSubscript(name), !value.isUndefined, !value.isNull else {
+            return nil
+        }
+        guard value.isNumber, range.contains(value.toDouble()) else {
+            throw PluginError("\(name) must be \(expected)")
+        }
+        return value.toDouble()
+    }
+
+    private func subscribe(_ gesture: TouchMonitor.Gesture, _ callback: JSValue) throws -> Any {
         let context = context
-        let id = try TouchMonitor.shared.subscribe(criteria) { [weak self] id, point in
+        let id = try TouchMonitor.shared.subscribe(gesture) { [weak self] id, event, point in
+            var plain: [String: Any] = ["fingers": event.fingers, "x": Double(point.x), "y": Double(point.y)]
+            plain["direction"] = event.direction?.rawValue
             context.perform {
-                self?.callbacks[id]?.call(withArguments: [
-                    ["fingers": criteria.fingers, "x": Double(point.x), "y": Double(point.y)] as [String: Any]
-                ])
+                self?.callbacks[id]?.call(withArguments: [plain])
             }
         }
         callbacks[id] = callback
@@ -228,14 +247,31 @@ struct TapRecognizer {
 private final class TouchMonitor {
     static let shared = TouchMonitor()
 
+    enum Gesture {
+        case tap(TapCriteria)
+        case swipe(SwipeCriteria)
+    }
+
+    struct Event {
+        let fingers: Int
+        /// Nil for a tap.
+        var direction: SwipeCriteria.Direction?
+    }
+
+    typealias Handler = (_ subscription: Int, Event, CGPoint) -> Void
+
     private struct Subscriber {
-        let criteria: TapCriteria
-        let handler: (Int, CGPoint) -> Void
+        let gesture: Gesture
+        let handler: Handler
+
+        var tap: TapCriteria? { if case .tap(let criteria) = gesture { criteria } else { nil } }
+        var swipe: SwipeCriteria? { if case .swipe(let criteria) = gesture { criteria } else { nil } }
     }
 
     /// One trackpad, as seen by the frame callback.
     private struct Trackpad {
         var recognizer = TapRecognizer()
+        var swipes = SwipeTracker()
         let width: Double
         let height: Double
     }
@@ -256,14 +292,14 @@ private final class TouchMonitor {
 
     // MARK: Subscribing, from any thread
 
-    func subscribe(_ criteria: TapCriteria, handler: @escaping (Int, CGPoint) -> Void) throws -> Int {
+    func subscribe(_ gesture: Gesture, handler: @escaping Handler) throws -> Int {
         guard Multitouch.shared != nil else {
             throw PluginError("trackpad gestures are not available on this version of macOS")
         }
         lock.lock()
         let id = nextID
         nextID += 1
-        subscribers[id] = Subscriber(criteria: criteria, handler: handler)
+        subscribers[id] = Subscriber(gesture: gesture, handler: handler)
         lock.unlock()
         queue.async { self.update() }
         return id
@@ -389,19 +425,29 @@ private final class TouchMonitor {
                     y: Double(contact.y) * trackpad.height))
             }
         }
+        var swiped: [(id: Int, subscriber: Subscriber, event: Event)] = []
+        if let progress = trackpad.swipes.process(frame) {
+            for (id, subscriber) in self.subscribers {
+                guard let criteria = subscriber.swipe, let direction = criteria.direction(of: progress),
+                      trackpad.swipes.fire(id) else { continue }
+                swiped.append((id, subscriber, Event(fingers: criteria.fingers, direction: direction)))
+            }
+        }
         let finished = trackpad.recognizer.process(frame)
         trackpads[device] = trackpad
         let subscribers = finished == nil ? [:] : self.subscribers
         lock.unlock()
 
+        if !swiped.isEmpty { report(swiped) }
+
         guard let sequence = finished else { return }
-        let matching = subscribers.filter { $0.value.criteria.rejection(of: sequence) == nil }
+        let matching = subscribers.filter { $0.value.tap.map { $0.rejection(of: sequence) == nil } ?? false }
 
         // Every touch, to see why a tap was or was not recognized. Far too
         // many lines to write unless somebody is looking for them.
         let debug = LogStore.level(for: "host") == .debug
-        if debug {
-            let criteria = subscribers.sorted { $0.key < $1.key }.map(\.value.criteria)
+        let criteria = subscribers.sorted { $0.key < $1.key }.compactMap(\.value.tap)
+        if debug, !criteria.isEmpty {
             LogStore.shared.log("host", .debug, "gesture: " + sequence.account(for: criteria))
         }
 
@@ -411,7 +457,20 @@ private final class TouchMonitor {
             return
         }
         let point = CGEvent(source: nil)?.location ?? .zero
-        for (id, subscriber) in matching { subscriber.handler(id, point) }
+        for (id, subscriber) in matching { subscriber.handler(id, Event(fingers: sequence.fingers), point) }
+    }
+
+    private func report(_ swiped: [(id: Int, subscriber: Subscriber, event: Event)]) {
+        // With the trackpad pressed down the fingers are dragging something.
+        let isDragging = CGEventSource.buttonState(.hidSystemState, button: .left)
+        if LogStore.level(for: "host") == .debug, let event = swiped.first?.event {
+            LogStore.shared.log(
+                "host", .debug, "gesture: \(event.fingers) finger(s), swipe \(event.direction?.rawValue ?? "")"
+                    + (isDragging ? ", ignored, the trackpad was pressed" : ""))
+        }
+        guard !isDragging else { return }
+        let point = CGEvent(source: nil)?.location ?? .zero
+        for (id, subscriber, event) in swiped { subscriber.handler(id, event, point) }
     }
 
     /// Pressing the trackpad down with several fingers is a click, which the

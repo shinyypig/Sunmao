@@ -1,6 +1,6 @@
 # sunmao.gesture
 
-Multi-finger taps on the built-in trackpad and on Magic Trackpads.
+Multi-finger taps and swipes on the built-in trackpad and on Magic Trackpads.
 
 Manifest permission: `"gesture"`. No macOS permission needed.
 
@@ -59,7 +59,38 @@ resting for a moment; a larger `maxMovement` starts to accept short swipes.
 
 There is no double-tap event: two quick taps call the callback twice.
 
-## When taps are not recognized
+## onSwipe({fingers = 2, minDistance = 15}, callback) -> unsubscribe
+
+- `fingers`: whole number from 2 to 5, default 2. Exactly this many.
+- `minDistance`: how far the fingers have to go, in millimetres on the
+  trackpad, from 5 to 60, default 15.
+- `callback`: function, called with `{fingers, direction, x, y}` as soon as the
+  fingers have gone that far, once per touch. `direction` is `"left"`,
+  `"right"`, `"up"` or `"down"`: the way the fingers move, whatever the
+  scrolling direction is set to. `x`, `y` is the pointer's position.
+- Returns a function that ends the subscription, like `onTap`.
+
+```js
+sunmao.gesture.onSwipe({ fingers: 2 }, ({ direction, x, y }) => {
+  const window = sunmao.window.at(x, y); // also needs "window"
+  if (window?.titleBar && direction === "down") sunmao.window.minimize(window);
+});
+```
+
+All fingers have to move the same way, clearly along one axis. Pinches,
+dragging with the trackpad pressed, and touches where a finger has already
+lifted are ignored. Fingers may rest before they move.
+
+macOS acts on swipes too: two fingers scroll and go back in browsers, three or
+four switch Spaces. **Two-finger swipes therefore happen all the time.** Only
+react to them under a condition, such as the pointer being on a title bar.
+
+Throws like `onTap`, and:
+
+- `fingers must be a whole number from 2 to 5`
+- `minDistance must be a number of millimetres from 5 to 60`
+
+## When gestures are not recognized
 
 While the level of the Host Log in Sunmao's settings is set to Debug, Sunmao
 logs the measurements of every touch there and to
@@ -71,7 +102,7 @@ gesture: 3 finger(s), 820 ms, moved 2.1 mm, 95 frames: not a tap (longer than 70
 
 ## Limits
 
-- The tap is observed, not intercepted: macOS still acts on it. A two-finger
+- Gestures are observed, not intercepted: macOS still acts on it. A two-finger
   tap is a secondary click by default, and a one-finger tap a click if "Tap to
   click" is on. Three fingers conflict with "Look up & data detectors" set to
   "Tap with Three Fingers" (System Settings > Trackpad) and with three-finger
@@ -79,6 +110,6 @@ gesture: 3 finger(s), 820 ms, moved 2.1 mm, 95 frames: not a tap (longer than 70
   Tell the user to turn these off.
 - A trackpad connected while Sunmao is running is picked up within about 15
   seconds.
-- Without a trackpad, `onTap` succeeds and the callback is never called.
-- Magic Mouse surfaces may also report taps.
-- Only taps are available: no swipes, pinches or raw touches.
+- Without a trackpad, subscribing succeeds and the callback is never called.
+- Magic Mouse surfaces may also report gestures.
+- Only taps and swipes are available: no pinches or raw touches.

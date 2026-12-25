@@ -52,6 +52,34 @@ const safari = sunmao.window.list().find((w) => w.bundleId === "com.apple.Safari
 It may have to ask each app for its window titles, so avoid calling it many
 times a second.
 
+## at(x, y) -> window | null
+
+The frontmost window under a point in global coordinates, or `null` where there
+is none or it is one of Sunmao's own. It has one more field than the others:
+
+- `titleBar`: whether the point is on the window's title bar, including a
+  toolbar or tabs merged with it. Always `false` in full screen. Worked out from
+  the position of the close button; without one, the top 28 points count.
+
+```js
+const { x, y } = sunmao.input.position(); // needs "input"
+const window = sunmao.window.at(x, y);
+```
+
+Throws `x must be a number`, `y must be a number`, and the errors of `setFrame`
+about finding the window.
+
+## minimize(window)
+
+Minimizes a window into the Dock. `focus(window)` brings it back.
+
+```js
+sunmao.window.minimize(sunmao.window.focused());
+```
+
+Throws `the window cannot be minimized`, and the errors of `setFrame` about
+finding the window.
+
 ## setFrame(window, frame)
 
 Moves and resizes a window. `window` is an object from `focused()` or

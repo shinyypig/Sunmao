@@ -51,7 +51,7 @@ enum PermissionCatalog {
         ),
         PermissionInfo(
             id: "gesture", title: "Trackpad Gestures",
-            explanation: "Can react when you tap the trackpad with several fingers.",
+            explanation: "Can react when you tap or swipe on the trackpad with several fingers.",
             symbolName: "hand.tap", kind: .ordinary
         ),
         PermissionInfo(

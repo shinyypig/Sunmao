@@ -6,7 +6,9 @@ import JavaScriptCore
 ///
 ///     sunmao.window.focused()                 -> window | null
 ///     sunmao.window.list()                    -> [window], front to back
+///     sunmao.window.at(x, y)                  -> window with titleBar | null
 ///     sunmao.window.setFrame(windowOrId, frame)
+///     sunmao.window.minimize(windowOrId)
 ///     sunmao.window.focus(windowOrId)
 ///     sunmao.window.screens()                 -> [{index, main, frame, visibleFrame}]
 ///
@@ -31,6 +33,19 @@ final class WindowModule: HostModule {
         namespace.setFunction("list") { _ in
             try WindowModule.requireAccessibility()
             return WindowModule.windowsOnScreen()
+        }
+
+        namespace.setFunction("at") { arguments in
+            let point = CGPoint(x: try arguments.number(at: 0, "x"), y: try arguments.number(at: 1, "y"))
+            try WindowModule.requireAccessibility()
+            return try WindowModule.window(at: point) ?? NSNull()
+        }
+
+        namespace.setFunction("minimize") { arguments in
+            let id = try WindowModule.windowID(arguments)
+            try WindowModule.requireAccessibility()
+            try AXWindow.find(id).minimize()
+            return nil
         }
 
         namespace.setFunction("setFrame") { arguments in
@@ -129,6 +144,19 @@ final class WindowModule: HostModule {
         return describe(id: id ?? 0, pid: pid, title: title, frame: frame)
     }
 
+    /// The frontmost window under a point, and whether the point is on its
+    /// title bar.
+    private static func window(at point: CGPoint) throws -> [String: Any]? {
+        guard let info = WindowInfo.onScreen(includingOwn: true).first(where: { $0.frame.contains(point) }),
+              info.pid != getpid() else { return nil }
+        let window = try AXWindow.find(info.id)
+        var result = describe(
+            id: info.id, pid: info.pid, title: try window.element.string(kAXTitleAttribute) ?? "", frame: info.frame)
+        let height = try window.titleBarHeight()
+        result["titleBar"] = point.y < info.frame.minY + height
+        return result
+    }
+
     private static func windowsOnScreen() -> [[String: Any]] {
         let windows = WindowInfo.onScreen()
         // The window server gives out titles only with Screen Recording
@@ -174,6 +202,16 @@ final class WindowModule: HostModule {
 enum ScreenGeometry {
     static func flip(_ rect: CGRect, mainHeight: CGFloat) -> CGRect {
         CGRect(x: rect.minX, y: mainHeight - rect.maxY, width: rect.width, height: rect.height)
+    }
+}
+
+enum TitleBar {
+    static let standardHeight: CGFloat = 28
+
+    static func height(window: CGRect, closeButton: CGRect) -> CGFloat {
+        let height = 2 * (closeButton.midY - window.minY)
+        // Some apps draw their own buttons in odd places.
+        return (16...90).contains(height) ? max(height, 22) : standardHeight
     }
 }
 
@@ -231,11 +269,11 @@ private struct WindowInfo {
 
     /// Front to back. Layer 0 leaves out the Dock, menus, overlays and the
     /// like.
-    static func onScreen() -> [WindowInfo] {
+    static func onScreen(includingOwn: Bool = false) -> [WindowInfo] {
         copy([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID).filter {
             ($0[kCGWindowLayer as String] as? NSNumber)?.intValue == 0
                 && ($0[kCGWindowAlpha as String] as? NSNumber)?.doubleValue ?? 1 > 0
-        }.compactMap(WindowInfo.init).filter { $0.pid != getpid() }
+        }.compactMap(WindowInfo.init).filter { includingOwn || $0.pid != getpid() }
     }
 
     static func window(_ id: CGWindowID) -> WindowInfo? {
@@ -301,6 +339,23 @@ private struct AXWindow {
         try set(position: frame.origin)
         try set(size: frame.size)
         try set(position: frame.origin)
+    }
+
+    /// There is no attribute for this. The close button sits in the middle of
+    /// the title bar, also where that is merged with a toolbar or tabs.
+    func titleBarHeight() throws -> CGFloat {
+        // In full screen the title bar is hidden.
+        if try element.bool("AXFullScreen") == true { return 0 }
+        guard let window = try element.frame(),
+              let button = try element.element(kAXCloseButtonAttribute)?.frame(), button.height > 0
+        else { return TitleBar.standardHeight }
+        return TitleBar.height(window: window, closeButton: button)
+    }
+
+    func minimize() throws {
+        let error = AXUIElementSetAttributeValue(element, kAXMinimizedAttribute as CFString, kCFBooleanTrue)
+        try AXUIElement.check(error)
+        guard error == .success else { throw PluginError("the window cannot be minimized") }
     }
 
     func focus() throws {
