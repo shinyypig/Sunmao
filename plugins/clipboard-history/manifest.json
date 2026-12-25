@@ -3,6 +3,8 @@
   "name": "Clipboard History",
   "version": "2.2.0",
   "apiVersion": 1,
+  "author": "shinyypig",
+  "homepage": "https://github.com/shinyypig/sunmao-plugin-clipboard-history",
   "description": "Remembers the texts, images and files you copied. A hot key shows them as cards; click one to paste it.",
   "icon": "doc.on.clipboard",
   "permissions": [

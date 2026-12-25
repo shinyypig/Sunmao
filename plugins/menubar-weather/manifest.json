@@ -3,6 +3,8 @@
   "name": "Menu Bar Weather",
   "version": "1.3.0",
   "apiVersion": 1,
+  "author": "shinyypig",
+  "homepage": "https://github.com/shinyypig/sunmao-plugin-menubar-weather",
   "description": "Shows the current temperature in the menu bar, from Open-Meteo.",
   "icon": "cloud.sun",
   "permissions": ["http", "ui"],

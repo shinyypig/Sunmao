@@ -29,8 +29,23 @@ plugins are tenons, and they fit together without nails.
   building blocks. [docs/sunmao.d.ts](docs/sunmao.d.ts) has all of it.
 
 To write a plugin, or to have an AI write one, start at
-[docs/PLUGINS.md](docs/PLUGINS.md). Example plugins are in
-[plugins/](plugins/).
+[docs/PLUGINS.md](docs/PLUGINS.md).
+
+## Plugins
+
+Install one with the + in Sunmao's settings, by the name of its repository:
+
+| Plugin | Repository |
+| --- | --- |
+| Clipboard History | [`shinyypig/sunmao-plugin-clipboard-history`](https://github.com/shinyypig/sunmao-plugin-clipboard-history) |
+| Screenshot | [`shinyypig/sunmao-plugin-screenshot`](https://github.com/shinyypig/sunmao-plugin-screenshot) |
+| Window Snap | [`shinyypig/sunmao-plugin-window-snap`](https://github.com/shinyypig/sunmao-plugin-window-snap) |
+| Middle Click | [`shinyypig/sunmao-plugin-middle-click`](https://github.com/shinyypig/sunmao-plugin-middle-click) |
+| Menu Bar Weather | [`shinyypig/sunmao-plugin-menubar-weather`](https://github.com/shinyypig/sunmao-plugin-menubar-weather) |
+| Hello | [`shinyypig/sunmao-plugin-hello`](https://github.com/shinyypig/sunmao-plugin-hello) |
+
+Their source is in [plugins/](plugins/); `Scripts/publish-plugins.sh` copies it
+to those repositories.
 
 ## Design
 
