@@ -1,7 +1,8 @@
 import SwiftUI
 
-/// One plugin in the panel. The tile opens the plugin's window; the switch
-/// in its corner enables and disables the plugin.
+/// One plugin in the panel. Clicking the tile turns the plugin on or off,
+/// like a Control Center tile; the small button in its corner, or the
+/// context menu, opens the plugin's window with its settings.
 struct PluginTile: View {
     static let size = CGSize(width: 88, height: 90)
     static let iconSize: CGFloat = 28
@@ -16,7 +17,7 @@ struct PluginTile: View {
     let open: () -> Void
 
     var body: some View {
-        Button(action: open) {
+        Button(action: toggle) {
             VStack(alignment: .leading, spacing: 6) {
                 plate
                 Text(record.displayName)
@@ -34,16 +35,35 @@ struct PluginTile: View {
         .help(record.state.errorMessage ?? "\(record.displayName): \(record.state.label)")
         .accessibilityLabel(record.displayName)
         .accessibilityValue(record.state.label)
-        // Beside the button rather than inside it, so that a click on the
-        // switch is not also a click on the tile.
-        .overlay(alignment: .topTrailing) {
+        .contextMenu {
             if let isEnabled {
-                Toggle("Enable \(record.displayName)", isOn: isEnabled)
-                    .toggleStyle(.switch)
-                    .controlSize(.mini)
-                    .labelsHidden()
-                    .padding(8)
+                Button(isEnabled.wrappedValue ? "Turn Off" : "Turn On", action: toggle)
             }
+            Button("Settings…", action: open)
+        }
+        // Beside the button rather than inside it, so that a click on it is
+        // not also a click on the tile.
+        .overlay(alignment: .topTrailing) {
+            Button(action: open) {
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 22, height: 22)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .padding(5)
+            .help("\(record.displayName) Settings")
+            .accessibilityLabel("\(record.displayName) settings")
+        }
+    }
+
+    /// A folder without a usable manifest cannot be turned on: show why.
+    private func toggle() {
+        if let isEnabled {
+            isEnabled.wrappedValue.toggle()
+        } else {
+            open()
         }
     }
 
