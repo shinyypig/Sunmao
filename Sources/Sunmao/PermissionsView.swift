@@ -1,0 +1,101 @@
+import AppKit
+import SwiftUI
+
+struct PermissionsView: View {
+    let model: PermissionsModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Permissions")
+                    .font(.title2.bold())
+                Text("Sunmao holds these permissions once, so individual plugins never have to ask.")
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            VStack(spacing: 0) {
+                ForEach(Permission.allCases) { permission in
+                    PermissionRow(permission: permission, granted: model.isGranted(permission))
+                    if permission != Permission.allCases.last {
+                        Divider()
+                    }
+                }
+            }
+            .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 10))
+
+            Text("Screen Recording only takes effect after Sunmao is relaunched.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+        }
+        .padding(20)
+        .frame(width: 480)
+        .task {
+            // The system gives no notification when a permission changes.
+            while !Task.isCancelled {
+                model.refresh()
+                try? await Task.sleep(for: .seconds(1))
+            }
+        }
+    }
+}
+
+private struct PermissionRow: View {
+    let permission: Permission
+    let granted: Bool
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: permission.symbolName)
+                .font(.title2)
+                .frame(width: 32)
+                .foregroundStyle(.secondary)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(permission.title)
+                    .font(.headline)
+                Text(permission.reason)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            Spacer(minLength: 8)
+
+            if granted {
+                Label("Granted", systemImage: "checkmark.circle.fill")
+                    .foregroundStyle(.green)
+            } else {
+                VStack(spacing: 4) {
+                    Button("Grant…") { permission.request() }
+                        .buttonStyle(.borderedProminent)
+                    Button("Open Settings") { permission.openSettings() }
+                        .buttonStyle(.link)
+                        .font(.footnote)
+                }
+            }
+        }
+        .padding(12)
+    }
+}
+
+@MainActor
+final class PermissionsWindowController {
+    private let window: NSWindow
+
+    init(model: PermissionsModel) {
+        let hosting = NSHostingController(rootView: PermissionsView(model: model))
+        window = NSWindow(contentViewController: hosting)
+        window.title = "Sunmao"
+        window.styleMask = [.titled, .closable]
+        window.isReleasedWhenClosed = false
+    }
+
+    func show() {
+        if !window.isVisible {
+            window.center()
+        }
+        NSApp.activate()
+        window.makeKeyAndOrderFront(nil)
+    }
+}

@@ -1,0 +1,56 @@
+# Sunmao 榫卯
+
+A native macOS menu bar host that holds system permissions once and runs
+small plugins on top of them. Plugins are meant to be written by an AI from
+a one-sentence request: a screenshot shortcut, a three-finger tap as middle
+click, and so on.
+
+The name comes from 榫卯 (mortise and tenon): the host is the mortise,
+plugins are tenons, and they fit together without nails.
+
+> Status: early skeleton. The host launches, shows a menu bar item and
+> guides you through granting permissions. The plugin runtime is not there
+> yet.
+
+## Design
+
+- Pure native: Swift, AppKit and SwiftUI, system frameworks only, no
+  third-party dependencies.
+- Plugins are JavaScript running in the system's JavaScriptCore. They have
+  no access to the system except through the host API, and each plugin
+  declares the permissions it needs in a manifest.
+- Distributed outside the Mac App Store, because the sandbox rules out
+  most of what the host does.
+
+## Permissions
+
+| Permission | Why |
+| --- | --- |
+| Accessibility | Intercept and synthesize mouse and keyboard events, move windows |
+| Screen Recording | Capture the screen for screenshot plugins |
+
+## Build
+
+Requires macOS 26 or later and a Swift 6.2+ toolchain. The Command Line
+Tools are enough; Xcode is not required.
+
+```bash
+Scripts/build-app.sh
+open build/Sunmao.app
+```
+
+### Signing
+
+macOS ties granted permissions to the app's code signature. Signed ad-hoc,
+the app loses its permissions on every rebuild. To keep them, create a code
+signing certificate in your keychain (Keychain Access → Certificate
+Assistant → Create a Certificate, type "Code Signing") named `Sunmao Dev`,
+or point the script at an existing one:
+
+```bash
+SUNMAO_SIGN_IDENTITY="My Certificate" Scripts/build-app.sh
+```
+
+## License
+
+MIT
