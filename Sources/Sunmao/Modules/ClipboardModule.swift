@@ -1,0 +1,210 @@
+import AppKit
+import JavaScriptCore
+import UniformTypeIdentifiers
+
+/// `sunmao.clipboard`: the general pasteboard.
+///
+///     sunmao.clipboard.readText()          -> string | null
+///     sunmao.clipboard.writeText(text)
+///     sunmao.clipboard.readImage()         -> image | null
+///     sunmao.clipboard.writeImage(image)
+///     sunmao.clipboard.onChange(callback)  -> unsubscribe
+///
+/// Reads and writes return a result, so they wait for the main queue. That
+/// is safe because the main queue never waits for a plugin queue.
+final class ClipboardModule: HostModule {
+    static let name = "clipboard"
+    static let permission: String? = "clipboard"
+
+    private let context: PluginContext
+    /// Identifies this plugin's subscriptions to the shared watcher.
+    private let owner = UUID()
+    /// Callbacks by subscription. Only touched on the plugin queue.
+    private var callbacks: [UUID: JSValue] = [:]
+
+    init(context: PluginContext) {
+        self.context = context
+    }
+
+    func install(into namespace: JSValue) {
+        namespace.setFunction("readText") { _ in
+            let text = try DispatchQueue.main.sync { () throws -> String? in
+                try ClipboardModule.checkReadable()
+                return NSPasteboard.general.string(forType: .string)
+            }
+            return text ?? NSNull()
+        }
+
+        namespace.setFunction("writeText") { [unowned self] arguments in
+            let text = try arguments.string(at: 0, "text")
+            try self.write { $0.setString(text, forType: .string) }
+            return nil
+        }
+
+        namespace.setFunction("readImage") { [unowned self] _ in
+            let data = try DispatchQueue.main.sync { () throws -> Data? in
+                try ClipboardModule.checkReadable()
+                let pasteboard = NSPasteboard.general
+                return PasteboardContent.imageType(in: pasteboard.types ?? [])
+                    .flatMap { pasteboard.data(forType: $0) }
+            }
+            guard let data, let (image, scale) = ImageFile.decode(data) else { return NSNull() }
+            return self.context.images.add(image, scale: scale ?? 1)
+        }
+
+        namespace.setFunction("writeImage") { [unowned self] arguments in
+            let stored = try self.context.images.stored(for: arguments.value(at: 0), "image")
+            // PNG alone is enough: the pasteboard converts it to TIFF for
+            // apps that ask for that.
+            guard let data = ImageFile.encode(stored.image, scale: stored.scale, as: .png) else {
+                throw PluginError("could not encode the image")
+            }
+            try self.write { $0.setData(data, forType: .png) }
+            return nil
+        }
+
+        namespace.setFunction("onChange") { [unowned self] arguments in
+            let id = UUID()
+            self.callbacks[id] = try arguments.function(at: 0, "callback")
+            let context = self.context
+            let owner = self.owner
+            DispatchQueue.main.async { [weak self] in
+                ClipboardWatcher.shared.add(id, owner: owner) { types in
+                    context.perform {
+                        // Gone if unsubscribed while this was on its way.
+                        self?.callbacks[id]?.call(withArguments: [["types": types]])
+                    }
+                }
+            }
+            let unsubscribe: @convention(block) () -> Void = { [weak self] in
+                self?.callbacks.removeValue(forKey: id)
+                DispatchQueue.main.async { ClipboardWatcher.shared.remove(id) }
+            }
+            return JSValue(object: unsubscribe, in: JSContext.current())
+        }
+    }
+
+    func teardown() {
+        callbacks.removeAll()
+        let owner = owner
+        DispatchQueue.main.async { ClipboardWatcher.shared.removeAll(owner: owner) }
+    }
+
+    private func write(_ body: @escaping (NSPasteboard) -> Bool) throws {
+        let owner = owner
+        let written = DispatchQueue.main.sync {
+            let pasteboard = NSPasteboard.general
+            pasteboard.clearContents()
+            let written = body(pasteboard)
+            ClipboardWatcher.shared.markSeen(pasteboard.changeCount, owner: owner)
+            return written
+        }
+        guard written else { throw PluginError("could not write to the clipboard") }
+    }
+
+    /// The user can block an app from reading the pasteboard. Say so instead
+    /// of pretending that it is empty.
+    private static func checkReadable() throws {
+        if NSPasteboard.general.accessBehavior == .alwaysDeny {
+            throw PluginError("reading the clipboard is turned off for Sunmao in System Settings")
+        }
+    }
+}
+
+/// Polls the pasteboard for all plugins with one timer, because macOS has no
+/// notification for it. Use on the main queue only.
+private final class ClipboardWatcher {
+    static let shared = ClipboardWatcher()
+
+    private struct Subscriber {
+        let owner: UUID
+        /// The last change this subscriber needs no more word about.
+        var seen: Int
+        let notify: ([String]) -> Void
+    }
+
+    private var subscribers: [UUID: Subscriber] = [:]
+    private var timer: Timer?
+
+    func add(_ id: UUID, owner: UUID, notify: @escaping ([String]) -> Void) {
+        subscribers[id] = Subscriber(owner: owner, seen: NSPasteboard.general.changeCount, notify: notify)
+        guard timer == nil else { return }
+        let timer = Timer(timeInterval: 0.5, repeats: true) { [weak self] _ in self?.poll() }
+        timer.tolerance = 0.1
+        // Common modes, so that an open menu does not hold it up.
+        RunLoop.main.add(timer, forMode: .common)
+        self.timer = timer
+    }
+
+    func remove(_ id: UUID) {
+        subscribers.removeValue(forKey: id)
+        stopIfIdle()
+    }
+
+    func removeAll(owner: UUID) {
+        subscribers = subscribers.filter { $0.value.owner != owner }
+        stopIfIdle()
+    }
+
+    /// Keeps a plugin from hearing about its own write.
+    func markSeen(_ changeCount: Int, owner: UUID) {
+        for (id, subscriber) in subscribers where subscriber.owner == owner {
+            subscribers[id]?.seen = changeCount
+        }
+    }
+
+    private func stopIfIdle() {
+        guard subscribers.isEmpty else { return }
+        timer?.invalidate()
+        timer = nil
+    }
+
+    private func poll() {
+        let pasteboard = NSPasteboard.general
+        let changeCount = pasteboard.changeCount
+        let behind = subscribers.filter { $0.value.seen != changeCount }
+        guard !behind.isEmpty else { return }
+
+        // Writers clear the pasteboard first and then fill it without another
+        // change of the count. If it is empty, look again next time.
+        let types = pasteboard.types ?? []
+        guard !types.isEmpty else { return }
+
+        for id in behind.keys { subscribers[id]?.seen = changeCount }
+        guard !PasteboardContent.isPrivate(types) else { return }
+        let kinds = PasteboardContent.kinds(of: types)
+        for subscriber in behind.values { subscriber.notify(kinds) }
+    }
+}
+
+/// Sorts pasteboard types into what the API talks about.
+enum PasteboardContent {
+    /// Set by password managers and the like, see https://nspasteboard.org.
+    private static let privateTypes: Set<String> = [
+        "org.nspasteboard.ConcealedType",
+        "org.nspasteboard.TransientType",
+    ]
+
+    static func isPrivate(_ types: [NSPasteboard.PasteboardType]) -> Bool {
+        types.contains { privateTypes.contains($0.rawValue) }
+    }
+
+    static func kinds(of types: [NSPasteboard.PasteboardType]) -> [String] {
+        var kinds: [String] = []
+        if types.contains(.string) { kinds.append("text") }
+        if imageType(in: types) != nil { kinds.append("image") }
+        if types.contains(.fileURL) { kinds.append("files") }
+        return kinds
+    }
+
+    /// The best type to read an image from. A file's icon is not an image
+    /// that anyone copied.
+    static func imageType(in types: [NSPasteboard.PasteboardType]) -> NSPasteboard.PasteboardType? {
+        if types.contains(.png) { return .png }
+        if types.contains(.tiff) { return .tiff }
+        return types.first { type in
+            guard let type = UTType(type.rawValue) else { return false }
+            return type.conforms(to: .image) && type != .icns
+        }
+    }
+}
