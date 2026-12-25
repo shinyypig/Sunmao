@@ -106,6 +106,23 @@ Throws:
   a fixed size has then already been moved)
 - `the window's app is not responding`, `the window was closed`
 
+## animate(window, frame, {duration = 0.2}) -> Promise<void>
+
+Like `setFrame`, but the window glides there. `duration` is in seconds, from 0
+to 2; 0 moves it at once. Moves at once as well if the user has turned on Reduce
+Motion. A newer `animate` or `setFrame` for the same window takes over, and the
+promise of the older one then resolves early.
+
+```js
+await sunmao.window.animate(window, { x: 0, y: 40, width: 800, height: 600 });
+```
+
+Smoothness is up to the app: one that is slow to redraw at a new size shows
+fewer steps. Moving without resizing is always smooth.
+
+Throws `duration must be a number of seconds from 0 to 2` and the argument errors
+of `setFrame`; rejects with its other errors.
+
 ## focus(window)
 
 Brings a window to the front and gives it keyboard focus, restoring it if it

@@ -4,10 +4,12 @@ Multi-finger taps and swipes on the built-in trackpad and on Magic Trackpads.
 
 Manifest permission: `"gesture"`. No macOS permission needed.
 
-## onTap({fingers = 3, maxDuration = 0.7, maxMovement = 8}, callback) -> unsubscribe
+## onTap({fingers = 3, count = 1, maxDuration = 0.7, maxMovement = 8}, callback) -> unsubscribe
 
 - `fingers`: whole number from 1 to 5, default 3. Only taps with exactly this
   many fingers count.
+- `count`: 1, or 2 for a double tap, with no more than 0.35 s between the taps.
+  A single-tap subscription still gets both taps of a double tap.
 - `maxDuration`: seconds from the first finger landing to the last one lifting,
   from 0.1 to 2, default 0.7.
 - `maxMovement`: how far a finger may get from where it landed, in millimetres
@@ -39,6 +41,7 @@ Throws:
 
 - `options must be an object, e.g. {fingers: 3}`
 - `fingers must be a whole number from 1 to 5`
+- `count must be 1 or 2`
 - `maxDuration must be a number of seconds from 0.1 to 2`
 - `maxMovement must be a number of millimetres from 1 to 30`
 - `callback must be a function`
@@ -57,15 +60,16 @@ A relaxed three-finger tap lasts 0.2 to 0.55 s and moves up to about 5 mm. A
 larger `maxDuration` also accepts slow taps, but reports fingers that were only
 resting for a moment; a larger `maxMovement` starts to accept short swipes.
 
-There is no double-tap event: two quick taps call the callback twice.
+Without `count: 2`, two quick taps call the callback twice.
 
 ## onSwipe({fingers = 2, minDistance = 15}, callback) -> unsubscribe
 
 - `fingers`: whole number from 2 to 5, default 2. Exactly this many.
 - `minDistance`: how far the fingers have to go, in millimetres on the
   trackpad, from 5 to 60, default 15.
-- `callback`: function, called with `{fingers, direction, x, y}` as soon as the
-  fingers have gone that far, once per touch. `direction` is `"left"`,
+- `callback`: function, called with `{fingers, direction, x, y}` when the fingers
+  have left the trackpad, if they ended up that far from where they started.
+  Sliding back before lifting therefore cancels. `direction` is `"left"`,
   `"right"`, `"up"` or `"down"`: the way the fingers move, whatever the
   scrolling direction is set to. `x`, `y` is the pointer's position.
 - Returns a function that ends the subscription, like `onTap`.
@@ -78,8 +82,8 @@ sunmao.gesture.onSwipe({ fingers: 2 }, ({ direction, x, y }) => {
 ```
 
 All fingers have to move the same way, clearly along one axis. Pinches,
-dragging with the trackpad pressed, and touches where a finger has already
-lifted are ignored. Fingers may rest before they move.
+dragging with the trackpad pressed, and touches where one finger stays behind
+are ignored. Fingers may rest before they move.
 
 macOS acts on swipes too: two fingers scroll and go back in browsers, three or
 four switch Spaces. **Two-finger swipes therefore happen all the time.** Only

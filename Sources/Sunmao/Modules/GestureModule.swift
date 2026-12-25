@@ -5,7 +5,7 @@ import JavaScriptCore
 
 /// `sunmao.gesture`: multi-finger taps and swipes on the trackpad.
 ///
-///     sunmao.gesture.onTap({fingers = 3, maxDuration = 0.7, maxMovement = 8}, callback)
+///     sunmao.gesture.onTap({fingers = 3, count = 1, maxDuration = 0.7, maxMovement = 8}, callback)
 ///         -> unsubscribe
 ///     sunmao.gesture.onSwipe({fingers = 2, minDistance = 15}, callback) -> unsubscribe
 ///
@@ -46,6 +46,10 @@ final class GestureModule: HostModule {
     static func criteria(from options: JSValue?) throws -> TapCriteria {
         var criteria = TapCriteria()
         if let fingers = try fingers(options, from: 1) { criteria.fingers = fingers }
+        if let count = try number(options, "count", in: 1...2, "1 or 2") {
+            guard count == count.rounded() else { throw PluginError("count must be 1 or 2") }
+            criteria.count = Int(count)
+        }
         if let seconds = try number(options, "maxDuration", in: 0.1...2, "a number of seconds from 0.1 to 2") {
             criteria.maxDuration = seconds
         }
@@ -151,6 +155,8 @@ struct TapCriteria {
     static let landingWindow = 0.15
 
     var fingers = 3
+    /// 2 for a double tap.
+    var count = 1
     /// Seconds from the first finger landing to the last one lifting.
     var maxDuration = 0.7
     /// Millimetres from where a finger landed.
@@ -170,6 +176,27 @@ struct TapCriteria {
         if sequence.movement > maxMovement { return String(format: "moved more than %.1f mm", maxMovement) }
         return nil
     }
+}
+
+/// Counts quick taps in a row for one subscription.
+struct TapCounter {
+    /// The longest pause between lifting and landing again.
+    static let maxPause = 0.35
+
+    private var taps = 0
+    private var lastEnd = -Double.infinity
+
+    /// A tap that took `duration` ended at `end`. Returns whether it
+    /// completes `count` taps; counting then starts over.
+    mutating func tapped(endedAt end: Double, duration: Double, count: Int) -> Bool {
+        let pause = end - duration - lastEnd
+        taps = (0...Self.maxPause).contains(pause) ? taps + 1 : 1
+        lastEnd = end
+        guard taps >= count else { return false }
+        self = TapCounter()
+        return true
+    }
+
 }
 
 extension TouchSequence {
@@ -272,6 +299,8 @@ private final class TouchMonitor {
     private struct Trackpad {
         var recognizer = TapRecognizer()
         var swipes = SwipeTracker()
+        /// By subscription.
+        var taps: [Int: TapCounter] = [:]
         let width: Double
         let height: Double
     }
@@ -426,22 +455,38 @@ private final class TouchMonitor {
             }
         }
         var swiped: [(id: Int, subscriber: Subscriber, event: Event)] = []
+        var swipeDuration = 0.0
         if let progress = trackpad.swipes.process(frame) {
+            swipeDuration = progress.duration
             for (id, subscriber) in self.subscribers {
-                guard let criteria = subscriber.swipe, let direction = criteria.direction(of: progress),
-                      trackpad.swipes.fire(id) else { continue }
+                guard let criteria = subscriber.swipe, let direction = criteria.direction(of: progress)
+                else { continue }
                 swiped.append((id, subscriber, Event(fingers: criteria.fingers, direction: direction)))
             }
         }
         let finished = trackpad.recognizer.process(frame)
-        trackpads[device] = trackpad
         let subscribers = finished == nil ? [:] : self.subscribers
+        var matching: [Int: Subscriber] = [:]
+        let wasClick = finished.map { Self.wasPressed(within: $0.duration) } ?? false
+        if let finished {
+            // Also drops the counters of ended subscriptions.
+            var taps: [Int: TapCounter] = [:]
+            for (id, subscriber) in subscribers {
+                guard let criteria = subscriber.tap, !wasClick, criteria.rejection(of: finished) == nil else { continue }
+                var counter = trackpad.taps[id] ?? TapCounter()
+                if counter.tapped(endedAt: timestamp, duration: finished.duration, count: criteria.count) {
+                    matching[id] = subscriber
+                }
+                taps[id] = counter
+            }
+            trackpad.taps = taps
+        }
+        trackpads[device] = trackpad
         lock.unlock()
 
-        if !swiped.isEmpty { report(swiped) }
+        if !swiped.isEmpty { report(swiped, isDragging: Self.wasPressed(within: swipeDuration)) }
 
         guard let sequence = finished else { return }
-        let matching = subscribers.filter { $0.value.tap.map { $0.rejection(of: sequence) == nil } ?? false }
 
         // Every touch, to see why a tap was or was not recognized. Far too
         // many lines to write unless somebody is looking for them.
@@ -451,18 +496,14 @@ private final class TouchMonitor {
             LogStore.shared.log("host", .debug, "gesture: " + sequence.account(for: criteria))
         }
 
+        if debug, wasClick { LogStore.shared.log("host", .debug, "gesture: no tap, the trackpad was pressed") }
         guard !matching.isEmpty else { return }
-        if Self.wasClick(sequence) {
-            if debug { LogStore.shared.log("host", .debug, "gesture: ignored, the trackpad was pressed") }
-            return
-        }
         let point = CGEvent(source: nil)?.location ?? .zero
         for (id, subscriber) in matching { subscriber.handler(id, Event(fingers: sequence.fingers), point) }
     }
 
-    private func report(_ swiped: [(id: Int, subscriber: Subscriber, event: Event)]) {
-        // With the trackpad pressed down the fingers are dragging something.
-        let isDragging = CGEventSource.buttonState(.hidSystemState, button: .left)
+    /// `isDragging`: with the trackpad pressed the fingers dragged something.
+    private func report(_ swiped: [(id: Int, subscriber: Subscriber, event: Event)], isDragging: Bool) {
         if LogStore.level(for: "host") == .debug, let event = swiped.first?.event {
             LogStore.shared.log(
                 "host", .debug, "gesture: \(event.fingers) finger(s), swipe \(event.direction?.rawValue ?? "")"
@@ -474,10 +515,12 @@ private final class TouchMonitor {
     }
 
     /// Pressing the trackpad down with several fingers is a click, which the
-    /// system already handles, not a tap.
-    private static func wasClick(_ sequence: TouchSequence) -> Bool {
+    /// system already handles, not a tap. A press comes before the lifting;
+    /// the click macOS makes out of a tap, if turned on, comes with it.
+    private static func wasPressed(within duration: Double) -> Bool {
         [CGEventType.leftMouseDown, .rightMouseDown].contains {
-            CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: $0) < sequence.duration
+            let ago = CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: $0)
+            return ago > 0.03 && ago < duration
         }
     }
 }

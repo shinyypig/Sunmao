@@ -1,9 +1,12 @@
 import Foundation
 
-/// How far the fingers on a trackpad have come since the last one landed.
+/// How far the fingers on a trackpad came, from the last one landing to the
+/// first one lifting.
 struct SwipeProgress {
     /// One displacement per finger in millimetres; x to the right, y up.
     var moves: [(x: Double, y: Double)] = []
+    /// Seconds from the first finger landing to the last one lifting.
+    var duration = 0.0
 }
 
 /// What one subscriber accepts as a swipe: exactly so many fingers, all
@@ -18,7 +21,7 @@ struct SwipeCriteria {
     /// Millimetres on the trackpad.
     var minDistance = 15.0
 
-    /// The direction once the fingers have gone far enough, else nil.
+    /// The direction if the fingers went far enough, else nil.
     func direction(of progress: SwipeProgress) -> Direction? {
         let moves = progress.moves
         guard moves.count == fingers, !moves.isEmpty else { return nil }
@@ -37,34 +40,51 @@ struct SwipeCriteria {
 
 /// Follows the fingers on one trackpad for swipes. Like `TapRecognizer` it
 /// touches no hardware, so it can be tested with made up frames.
+///
+/// The verdict comes when the fingers have left, from where they were just
+/// before: whoever changes their mind slides back and nothing happens.
 struct SwipeTracker {
-    private var origins: [Int32: TouchFrame.Contact] = [:]
-    /// Once a finger has lifted, what the others do no longer counts.
-    private var hasLifted = false
-    /// Subscriptions that already got their swipe. One per touch.
-    private var fired: Set<Int> = []
+    /// The longest time between the first and the last finger leaving. A
+    /// finger that stays longer has gone on to do something else.
+    static let liftingWindow = 0.3
 
-    /// Feed every frame in order. Returns nil while there is nothing to judge.
+    private var origins: [Int32: TouchFrame.Contact] = [:]
+    private var began: Double?
+    private var progress = SwipeProgress()
+    private var liftedAt: Double?
+    /// The fingers of the previous frame.
+    private var previous: Set<Int32> = []
+    /// A finger landed, or came back, after one had lifted.
+    private var isSpoiled = false
+
+    /// Feed every frame in order. Returns how the touch went on the frame
+    /// that ends it, if all fingers left together.
     mutating func process(_ frame: TouchFrame) -> SwipeProgress? {
         guard !frame.contacts.isEmpty else {
-            self = SwipeTracker()
+            defer { self = SwipeTracker() }
+            guard let began, !isSpoiled, frame.timestamp - (liftedAt ?? frame.timestamp) <= Self.liftingWindow
+            else { return nil }
+            progress.duration = frame.timestamp - began
+            return progress
+        }
+        if began == nil { began = frame.timestamp }
+
+        let known = Set(origins.keys), down = Set(frame.contacts.map(\.id))
+        defer { previous = down }
+        if !known.isSubset(of: down), liftedAt == nil { liftedAt = frame.timestamp }
+        if liftedAt != nil {
+            if !down.isSubset(of: previous) { isSpoiled = true }
             return nil
         }
-        let down = Set(frame.contacts.map(\.id))
-        if !Set(origins.keys).isSubset(of: down) { hasLifted = true }
-        guard !hasLifted else { return nil }
 
         // Another finger landed: start measuring from here. This lets a
         // finger that was moving the pointer become part of a swipe.
-        if down.count > origins.count {
+        if down.count > known.count {
             origins = Dictionary(frame.contacts.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-            return nil
         }
-        return SwipeProgress(moves: frame.contacts.compactMap { contact in
+        progress.moves = frame.contacts.compactMap { contact in
             origins[contact.id].map { (contact.x - $0.x, contact.y - $0.y) }
-        })
+        }
+        return nil
     }
-
-    /// True the first time it is called for a subscription during a touch.
-    mutating func fire(_ subscription: Int) -> Bool { fired.insert(subscription).inserted }
 }

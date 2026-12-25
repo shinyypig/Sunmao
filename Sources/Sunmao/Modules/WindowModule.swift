@@ -8,6 +8,7 @@ import JavaScriptCore
 ///     sunmao.window.list()                    -> [window], front to back
 ///     sunmao.window.at(x, y)                  -> window with titleBar | null
 ///     sunmao.window.setFrame(windowOrId, frame)
+///     sunmao.window.animate(windowOrId, frame, {duration = 0.2}) -> Promise
 ///     sunmao.window.minimize(windowOrId)
 ///     sunmao.window.focus(windowOrId)
 ///     sunmao.window.screens()                 -> [{index, main, frame, visibleFrame}]
@@ -22,7 +23,11 @@ final class WindowModule: HostModule {
     static let name = "window"
     static let permission: String? = "window"
 
-    init(context: PluginContext) {}
+    private let context: PluginContext
+
+    init(context: PluginContext) {
+        self.context = context
+    }
 
     func install(into namespace: JSValue) {
         namespace.setFunction("focused") { _ in
@@ -52,8 +57,41 @@ final class WindowModule: HostModule {
             let id = try WindowModule.windowID(arguments)
             let frame = try WindowModule.frame(arguments.value(at: 1))
             try WindowModule.requireAccessibility()
-            try AXWindow.find(id).setFrame(frame)
+            let window = try AXWindow.find(id)
+            WindowAnimations.shared.end(WindowAnimations.shared.begin(id), id)
+            try window.setFrame(frame)
             return nil
+        }
+
+        namespace.setFunction("animate") { [unowned self] arguments in
+            let id = try WindowModule.windowID(arguments)
+            let frame = try WindowModule.frame(arguments.value(at: 1))
+            var duration = 0.2
+            if let options = arguments.value(at: 2) {
+                guard options.isObject else { throw PluginError("options must be an object, like {duration: 0.2}") }
+                if let value = options.objectForKeyedSubscript("duration"), !value.isUndefined, !value.isNull {
+                    guard value.isNumber, (0...2).contains(value.toDouble()) else {
+                        throw PluginError("duration must be a number of seconds from 0 to 2")
+                    }
+                    duration = value.toDouble()
+                }
+            }
+            try WindowModule.requireAccessibility()
+            let window = try AXWindow.find(id)
+            if try onMainQueue({ NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }) { duration = 0 }
+            let token = WindowAnimations.shared.begin(id)
+            return self.context.makePromise(in: JSContext.current()) { settle in
+                // Not on the plugin queue: the plugin stays responsive.
+                DispatchQueue.global(qos: .userInteractive).async {
+                    defer { WindowAnimations.shared.end(token, id) }
+                    settle(Swift.Result {
+                        try window.animate(to: frame, duration: duration) {
+                            WindowAnimations.shared.isCurrent(token, id)
+                        }
+                        return nil
+                    })
+                }
+            }
         }
 
         namespace.setFunction("focus") { arguments in
@@ -321,6 +359,35 @@ private struct AXWindow {
     }
 
     func setFrame(_ frame: CGRect) throws {
+        try prepared { try place(frame) }
+    }
+
+    /// Moves in steps for as long as `isCurrent`. Steps follow the clock: an
+    /// app that is slow to resize gets fewer of them, not a longer animation.
+    func animate(to end: CGRect, duration: Double, while isCurrent: () -> Bool) throws {
+        try prepared {
+            if duration > 0, let start = try element.frame(), start != end {
+                let began = ProcessInfo.processInfo.systemUptime
+                var last = start
+                while isCurrent() {
+                    let now = ProcessInfo.processInfo.systemUptime
+                    let progress = (now - began) / duration
+                    guard progress < 1 else { break }
+                    let step = WindowMotion.frame(from: start, to: end, progress: progress)
+                    // What an app refuses shows at the end, in `place`.
+                    if step.origin != last.origin { try? set(position: step.origin) }
+                    if step.size != last.size { try? set(size: step.size) }
+                    last = step
+                    let rest = 1.0 / 120 - (ProcessInfo.processInfo.systemUptime - now)
+                    if rest > 0 { Thread.sleep(forTimeInterval: rest) }
+                }
+            }
+            // Whoever took over has moved the window by now.
+            if isCurrent() { try place(end) }
+        }
+    }
+
+    private func prepared(_ move: () throws -> Void) throws {
         if try element.bool("AXFullScreen") == true {
             throw PluginError("the window is in full screen and cannot be moved")
         }
@@ -334,6 +401,10 @@ private struct AXWindow {
             if wasEnhanced { AXUIElementSetAttributeValue(app, enhanced as CFString, kCFBooleanTrue) }
         }
 
+        try move()
+    }
+
+    private func place(_ frame: CGRect) throws {
         // macOS limits the size to the screen the window is on, so move it
         // first; the resize may then push it around, so move it again.
         try set(position: frame.origin)
