@@ -123,9 +123,12 @@ final class PluginManager {
         return grants
     }
 
-    /// Everything a manifest asks for: permissions, and hosts as `host:<name>`.
+    /// Everything a manifest asks for: permissions, hosts as `host:<name>`, and
+    /// addresses of apps as `link:<address>`.
     private static func grants(of manifest: PluginManifest) -> Set<String> {
-        manifest.grantedPermissions.union((manifest.hosts ?? []).map { "host:" + $0.lowercased() })
+        manifest.grantedPermissions
+            .union((manifest.hosts ?? []).map { "host:" + $0.lowercased() })
+            .union((manifest.links ?? []).map { "link:" + $0 })
     }
 
     private static let approvedKey = "approvedGrants"
@@ -215,11 +218,13 @@ final class PluginManager {
         return record
     }
 
-    /// Saved passwords were entered for the hosts the old version could reach.
+    /// Saved passwords were entered for the hosts and apps the old version could reach.
     /// One that reaches others gets none of them.
     static func takesSecretsElsewhere(_ new: PluginManifest, from old: PluginRecord) -> Bool {
-        let hosts = { (manifest: PluginManifest?) in Set((manifest?.hosts ?? []).map { $0.lowercased() }) }
-        return !hosts(new).isSubset(of: hosts(old.manifest))
+        let targets = { (manifest: PluginManifest?) in
+            Set((manifest?.hosts ?? []).map { $0.lowercased() } + (manifest?.links ?? []))
+        }
+        return !targets(new).isSubset(of: targets(old.manifest))
     }
 
     /// Removes a plugin with everything Sunmao keeps for it: settings, data,

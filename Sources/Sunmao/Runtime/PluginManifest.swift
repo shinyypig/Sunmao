@@ -40,6 +40,9 @@ struct PluginManifest: Decodable, Equatable {
     var permissions: [String]?
     /// Host names the `http` module may contact. Exact match, or `*.example.com`.
     var hosts: [String]?
+    /// Addresses of apps that `apps.open` may open, without parameters, such as
+    /// `wemeet://page/inmeeting`. See `AppLinks`.
+    var links: [String]?
     /// Settings the host shows for the plugin. See `SettingDefinition`.
     var settings: [SettingDefinition]?
 
@@ -101,6 +104,11 @@ struct PluginManifest: Decodable, Equatable {
         for setting in settings ?? [] where !keys.insert(setting.key).inserted {
             throw PluginError("manifest.json: two settings use the key \"\(setting.key)\"")
         }
+        for link in links ?? [] {
+            if let problem = AppLinks.problem(with: link) {
+                throw PluginError("manifest.json: links: \"\(link)\": \(problem)")
+            }
+        }
         guard !entry.contains(".."), !entry.hasPrefix("/") else {
             throw PluginError("manifest.json: main must be a path inside the plugin folder")
         }
@@ -134,6 +142,7 @@ struct PluginError: LocalizedError {
         case clipMissing = "clip-missing"
         case clipboardDenied = "clipboard-denied"
         case keychain
+        case noApp = "no-app"
     }
 
     let message: String
@@ -162,6 +171,11 @@ struct PluginError: LocalizedError {
     static var selectionBusy: PluginError {
         PluginError("another screenshot selection is already in progress", code: .busy,
                     userMessage: L("another screenshot selection is already in progress"))
+    }
+
+    static var noApp: PluginError {
+        PluginError("no app is installed that opens this address", code: .noApp,
+                    userMessage: L("no app is installed that opens this address"))
     }
 
     static var clipMissing: PluginError {

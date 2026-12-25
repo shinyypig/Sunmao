@@ -8,7 +8,8 @@ Copy an invitation to a meeting, and a button to join it appears in the menu bar
 - Knows the links of Tencent Meeting (VooV), Feishu (Lark) and Zoom.
 - If the invitation says when the meeting is, the button comes back shortly before it starts.
 - With several meetings at once, the button opens a list.
-- The link opens in your browser, which then starts the meeting app. The browser may ask first.
+- Opens the meeting app directly. If it is not installed, or a Tencent Meeting invitation has
+  no meeting number, the link opens in your browser.
 
 ## Settings
 
@@ -23,7 +24,7 @@ In Sunmao: Settings, the + below the list, then `shinyypig/sunmao-plugin-join-me
 ## Permissions
 
 - `clipboard`: see what you copy, to find invitations
-- `apps`: open the link, only for the sites of the services above
+- `apps`: open the meeting, only in the apps and on the sites of the services above
 - `ui`: the button in the menu bar
 
 Only links, topics and times of meetings are kept, on your Mac, until the meeting is over or

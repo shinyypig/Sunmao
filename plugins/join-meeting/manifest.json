@@ -16,6 +16,11 @@
     "zoom.us",
     "*.zoom.us"
   ],
+  "links": [
+    "wemeet://page/inmeeting",
+    "lark://client/videochat/meetingno/join",
+    "zoommtg://zoom.us/join"
+  ],
   "settings": [
     {
       "key": "minutes",

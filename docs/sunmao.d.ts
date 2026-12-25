@@ -79,7 +79,10 @@ interface SunmaoApps {
   hide(bundleId: string): boolean;
   /** Called with the app that has just come to the front. */
   onActivate(callback: (app: SunmaoApp) => void): Undo;
-  /** Opens a web page in the browser. Its host must be in the manifest's `hosts`. */
+  /**
+   * Opens a web page in the browser if its host is in the manifest's `hosts`, or
+   * an address of an app if it is in `links`. Rejects with code `no-app`.
+   */
   open(url: string): Promise<void>;
 }
 
@@ -347,5 +350,5 @@ interface Error {
   /** In the user's language where there is a translation, for showing. */
   userMessage?: string;
   /** Only for errors to expect in ordinary use. Never changes. */
-  code?: "accessibility-missing" | "screen-recording-missing" | "busy" | "clip-missing" | "clipboard-denied" | "keychain";
+  code?: "accessibility-missing" | "screen-recording-missing" | "busy" | "clip-missing" | "clipboard-denied" | "keychain" | "no-app";
 }

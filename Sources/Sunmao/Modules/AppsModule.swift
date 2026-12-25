@@ -85,10 +85,18 @@ final class AppsModule: HostModule {
         namespace.setFunction("open") { [unowned self] arguments in
             let text = try arguments.string(at: 0, "url")
             guard let url = URL(string: text) else { throw PluginError("url is not a valid URL") }
-            // The same rule as for requests: an address can carry data away
-            // just as well when it is opened in the browser.
-            try HTTPAccess.check(url, hosts: self.context.manifest.hosts ?? [])
+            if ["http", "https"].contains(url.scheme?.lowercased() ?? "https") {
+                // The same rule as for requests: an address can carry data
+                // away just as well when it is opened in the browser.
+                try HTTPAccess.check(url, hosts: self.context.manifest.hosts ?? [])
+            } else {
+                try AppLinks.check(text, links: self.context.manifest.links ?? [])
+            }
             return self.context.makePromise(in: JSContext.current()) { settle in
+                // Otherwise macOS shows an alert of its own.
+                guard NSWorkspace.shared.urlForApplication(toOpen: url) != nil else {
+                    return settle(.failure(PluginError.noApp))
+                }
                 NSWorkspace.shared.open(url, configuration: .init()) { _, error in
                     settle(error.map { .failure(PluginError("could not open the URL: \($0.localizedDescription)")) }
                         ?? .success(nil))

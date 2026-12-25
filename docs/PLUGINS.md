@@ -45,6 +45,7 @@ my-plugin/
 | `main` | no | Entry script inside the folder. Defaults to `main.js`. |
 | `permissions` | no | What the plugin needs, from the table below. |
 | `hosts` | no | Host names `sunmao.http` may contact and `sunmao.apps.open` may open: exact, or `*.example.com`. |
+| `links` | no | Addresses of apps `sunmao.apps.open` may open, without parameters: `wemeet://page/inmeeting`. |
 | `settings` | no | What the user can change, see [Settings](#settings). |
 
 Ask for the permissions the plugin needs and no others. The user reads the
@@ -123,7 +124,7 @@ when the user changes it. Texts without a translation stay in English.
 | [`sunmao.settings`](api/settings.md) | none | The values of the plugin's settings: `get`, `all`, `set`, `onChange`, `bindHotkey` | |
 | [`sunmao.storage`](api/storage.md) | none | Persistent key-value store: `get`, `set`, `remove`, `keys` | |
 | [`sunmao.image`](api/image.md) | none | Save and release image handles | |
-| [`sunmao.apps`](api/apps.md) | `apps` | Running apps, switching and starting, opening web pages | |
+| [`sunmao.apps`](api/apps.md) | `apps` | Running apps, switching and starting, opening web pages and app links | |
 | [`sunmao.power`](api/power.md) | `power` | Keep the Mac awake | |
 | [`sunmao.selection`](api/selection.md) | `selection` | Read the text selected in any app | Accessibility |
 | [`sunmao.gesture`](api/gesture.md) | `gesture` | Trackpad taps and swipes with N fingers | |
@@ -151,7 +152,8 @@ Conventions that hold everywhere:
   `error.userMessage` to the user: it is in their language where there is a
   translation. The ones to expect in ordinary use also have a `code`, which
   never changes: `accessibility-missing`, `screen-recording-missing`, `busy`,
-  `clip-missing`, `clipboard-denied`, `keychain`. Do not compare messages.
+  `clip-missing`, `clipboard-denied`, `keychain`,
+  `no-app`. Do not compare messages.
 - Errors say what was wrong and, where possible, how to fix it. Using a
   namespace the manifest does not list throws an error naming the
   permission to add.
@@ -181,7 +183,7 @@ plugin, push it to a public repository with `manifest.json` at the top level.
 Installing makes a copy, without `.git`. Symbolic links, more than 2,000
 files or more than 50 MB are refused. A plugin with the same `id` is replaced
 after asking; its settings and data stay, but it has to be enabled again, and
-saved `secret` settings are deleted if the new one lists other hosts. The
+saved `secret` settings are deleted if the new one lists other hosts or links. The
 Remove button in a plugin's overview deletes its settings, data and log too.
 
 ## Developing

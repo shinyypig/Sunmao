@@ -1,5 +1,5 @@
 // Watches the clipboard for invitations to meetings and offers a button in the
-// menu bar. The link opens in the browser, which hands over to the meeting app.
+// menu bar. It opens the meeting app, or the browser if that does not work.
 
 const MINUTE = 60 * 1000;
 // Invitations are short; a long text is something else that mentions a link.
@@ -15,6 +15,8 @@ const LINKS = [
   /https:\/\/vc\.(?:feishu\.cn|larksuite\.com)\/j\/\d+/i,
   /https:\/\/(?:[\w-]+\.)?zoom\.us\/j\/\d+(?:\?pwd=[\w.-]+)?/i,
 ];
+// The number is only in the text; the link has another code.
+const TENCENT_NUMBER = /(?:腾讯会议|会议号|会议\s*ID|Meeting ID)\s*[:：]\s*(\d[\d -]{7,14}\d)/i;
 const TOPIC = /(?:会议主题|主题|Meeting Topic|Topic)\s*[:：]\s*(.+)/i;
 // 2026/12/25 20:00-21:00 (GMT+08:00). Not the second date of a repeating
 // meeting, 2026/12/25-2027/01/25 09:00, whose next time is not in the text.
@@ -25,7 +27,21 @@ function parse(text) {
   if (text.length > LONGEST_INVITATION) return null;
   const url = LINKS.map((link) => text.match(link)?.[0]).find(Boolean);
   if (!url) return null;
-  return { url, topic: text.match(TOPIC)?.[1].trim().slice(0, 60) ?? "", ...parseTime(text) };
+  return { url, app: appLink(url, text), topic: text.match(TOPIC)?.[1].trim().slice(0, 60) ?? "", ...parseTime(text) };
+}
+
+/**
+ * The address that opens the meeting in its app, the same as the web page of the
+ * service uses. Undefined if the text does not have what it takes.
+ */
+function appLink(url, text) {
+  if (url.includes("zoom.us/")) {
+    const [, number, password] = url.match(/\/j\/(\d+)(?:\?pwd=(.+))?/) ?? [];
+    return `zoommtg://zoom.us/join?action=join&confno=${number}` + (password ? `&pwd=${password}` : "");
+  }
+  if (url.includes("/j/")) return `lark://client/videochat/meetingno/join?no=${url.split("/").pop()}`;
+  const number = text.match(TENCENT_NUMBER)?.[1].replace(/\D/g, "");
+  return number && `wemeet://page/inmeeting?meeting_code=${number}`;
 }
 
 function parseTime(text) {
@@ -43,7 +59,7 @@ function parseTime(text) {
   return { start, end: end > start ? end : end + 24 * 60 * MINUTE };
 }
 
-// {url, topic, start?, end?, copied}. Stored, so that a meeting of tomorrow is
+// {url, app?, topic, start?, end?, copied}. Stored, so that a meeting of tomorrow is
 // still known after a restart.
 let meetings = sunmao.storage.get("meetings") ?? [];
 let item = null;
@@ -100,9 +116,20 @@ function label({ start }) {
   return sunmao.translate("Join {time}", { time });
 }
 
+async function open({ url, app }) {
+  if (app) {
+    try {
+      return await sunmao.apps.open(app);
+    } catch (error) {
+      console.info("opening the browser instead of the app:", error.message);
+    }
+  }
+  await sunmao.apps.open(url);
+}
+
 async function join(meeting) {
   try {
-    await sunmao.apps.open(meeting.url);
+    await open(meeting);
   } catch (error) {
     // Keeps the button, for another try.
     console.warn("could not open the meeting:", error.message);

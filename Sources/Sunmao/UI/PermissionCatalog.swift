@@ -66,7 +66,7 @@ enum PermissionCatalog {
         ),
         PermissionInfo(
             id: "apps", title: L("See and Open Apps"),
-            explanation: L("Can see which apps are running, open and hide them, and open pages of the hosts it declares."),
+            explanation: L("Can see which apps are running, open and hide them, and open the pages and app links it declares."),
             symbolName: "square.grid.2x2", kind: .ordinary
         ),
         PermissionInfo(

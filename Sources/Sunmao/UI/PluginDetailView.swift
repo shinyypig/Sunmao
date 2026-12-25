@@ -151,12 +151,14 @@ struct PluginDetailView: View {
         }
     }
 
-    /// Listed once, under the permission that uses them.
+    /// With the addresses of apps. Listed once, under the permission that uses them.
     private func hosts(for permission: String, in manifest: PluginManifest) -> [String]? {
         let hosts = manifest.hosts ?? []
         switch permission {
         case "http": return hosts
-        case "apps" where !hosts.isEmpty && !manifest.grantedPermissions.contains("http"): return hosts
+        case "apps":
+            let targets = (manifest.links ?? []) + (manifest.grantedPermissions.contains("http") ? [] : hosts)
+            return targets.isEmpty ? nil : targets
         default: return nil
         }
     }
@@ -192,7 +194,7 @@ struct PluginStateLabel: View {
 
 private struct PluginPermissionRow: View {
     let info: PermissionInfo
-    /// The declared hosts, for the permission that has them.
+    /// The declared hosts and addresses of apps, for the permission that has them.
     let hosts: [String]?
 
     var body: some View {

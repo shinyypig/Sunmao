@@ -48,12 +48,37 @@ Calls `callback(app)` whenever another app comes to the front.
 
 ## open(url) -> Promise<void>
 
-Opens a web page in the user's browser. The same rules as for
-[`sunmao.http`](http.md) apply: https, and only hosts listed under `hosts` in the
-manifest, because an address can carry data away just as well as a request.
+Opens a web page in the user's browser, or an address of an app in that app.
 
-Throws the errors of `fetch` about the URL; rejects with
-`could not open the URL: ...`.
+For a web page the same rules as for [`sunmao.http`](http.md) apply: https, and
+only hosts listed under `hosts` in the manifest, because an address can carry
+data away just as well as a request.
+
+An address of an app has to be listed under `links`, up to the `?`:
+
+```json
+"links": ["wemeet://page/inmeeting"]
+```
+
+```js
+try {
+  await sunmao.apps.open(`wemeet://page/inmeeting?meeting_code=${code}`);
+} catch (error) {
+  // Not installed, or a Sunmao that does not know links yet.
+  await sunmao.apps.open(page);
+}
+```
+
+The user sees the list before enabling the plugin. Escape parameters with
+`encodeURIComponent`. Addresses that reach files, scripts, system settings or
+other computers, such as `file:`, `shortcuts:` and `ssh:`, are refused.
+
+Throws the errors of `http.request` about the URL, `"..." is not allowed: add it to
+"links" in manifest.json, without parameters` and `the parameters contain a
+character that must be escaped; use encodeURIComponent`. Rejects with
+`no app is installed that opens this address`, `code` `"no-app"`, or
+`could not open the URL: ...`. The promise resolves once the app has the
+address, not when it has done something with it.
 
 ## Limits
 
