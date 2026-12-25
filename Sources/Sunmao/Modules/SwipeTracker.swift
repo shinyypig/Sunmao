@@ -21,8 +21,16 @@ struct SwipeCriteria {
     /// Millimetres on the trackpad.
     var minDistance = 15.0
 
-    /// The direction if the fingers went far enough, else nil.
-    func direction(of progress: SwipeProgress) -> Direction? {
+    /// The direction if the fingers went far enough, else nil. A direction
+    /// that is already `pending` holds until they have gone back a good part
+    /// of the way: fingertips roll a little when they lift, and that must not
+    /// undo what the user was shown.
+    func direction(of progress: SwipeProgress, pending: Direction? = nil) -> Direction? {
+        if let pending, direction(of: progress, over: minDistance * 0.7) == pending { return pending }
+        return direction(of: progress, over: minDistance)
+    }
+
+    private func direction(of progress: SwipeProgress, over minDistance: Double) -> Direction? {
         let moves = progress.moves
         guard moves.count == fingers, !moves.isEmpty else { return nil }
         let x = moves.reduce(0) { $0 + $1.x } / Double(moves.count)
@@ -44,6 +52,15 @@ struct SwipeCriteria {
 /// The verdict comes when the fingers have left, from where they were just
 /// before: whoever changes their mind slides back and nothing happens.
 struct SwipeTracker {
+    enum Outcome {
+        /// All fingers are still down.
+        case moving(SwipeProgress)
+        /// All fingers have left together.
+        case ended(SwipeProgress)
+        /// The touch became something else, or ended as something else.
+        case cancelled
+    }
+
     /// The longest time between the first and the last finger leaving. A
     /// finger that stays longer has gone on to do something else.
     static let liftingWindow = 0.3
@@ -57,24 +74,24 @@ struct SwipeTracker {
     /// A finger landed, or came back, after one had lifted.
     private var isSpoiled = false
 
-    /// Feed every frame in order. Returns how the touch went on the frame
-    /// that ends it, if all fingers left together.
-    mutating func process(_ frame: TouchFrame) -> SwipeProgress? {
+    /// Feed every frame in order. Returns nil when there is nothing new.
+    mutating func process(_ frame: TouchFrame) -> Outcome? {
         guard !frame.contacts.isEmpty else {
             defer { self = SwipeTracker() }
-            guard let began, !isSpoiled, frame.timestamp - (liftedAt ?? frame.timestamp) <= Self.liftingWindow
-            else { return nil }
+            guard let began, !isSpoiled else { return nil }
+            guard frame.timestamp - (liftedAt ?? frame.timestamp) <= Self.liftingWindow else { return .cancelled }
             progress.duration = frame.timestamp - began
-            return progress
+            return .ended(progress)
         }
         if began == nil { began = frame.timestamp }
 
         let known = Set(origins.keys), down = Set(frame.contacts.map(\.id))
         defer { previous = down }
         if !known.isSubset(of: down), liftedAt == nil { liftedAt = frame.timestamp }
-        if liftedAt != nil {
-            if !down.isSubset(of: previous) { isSpoiled = true }
-            return nil
+        if let liftedAt {
+            guard !isSpoiled else { return nil }
+            isSpoiled = !down.isSubset(of: previous) || frame.timestamp - liftedAt > Self.liftingWindow
+            return isSpoiled ? .cancelled : nil
         }
 
         // Another finger landed: start measuring from here. This lets a
@@ -85,6 +102,6 @@ struct SwipeTracker {
         progress.moves = frame.contacts.compactMap { contact in
             origins[contact.id].map { (contact.x - $0.x, contact.y - $0.y) }
         }
-        return nil
+        return .moving(progress)
     }
 }

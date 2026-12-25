@@ -123,6 +123,25 @@ fewer steps. Moving without resizing is always smooth.
 Throws `duration must be a number of seconds from 0 to 2` and the argument errors
 of `setFrame`; rejects with its other errors.
 
+## preview(frame, {from, symbol})
+
+Shows a translucent rectangle where a window is about to go, above all windows.
+Calling it again moves the rectangle; `preview(null)` fades it out. It goes by
+itself after 10 seconds, or when the plugin unloads.
+
+- `from`: frame to grow from when no preview is showing yet, usually the
+  window's.
+- `symbol`: name of an SF Symbol to show in the middle.
+
+```js
+sunmao.window.preview({ x: 0, y: 40, width: 900, height: 1100 }, { from: window.frame });
+sunmao.window.preview(null);
+```
+
+There is one preview for all plugins; the latest one wins. Throws the errors of
+`setFrame` about the frame, also for `from`, and `symbol must be the name of an
+SF Symbol`.
+
 ## focus(window)
 
 Brings a window to the front and gives it keyboard focus, restoring it if it

@@ -9,6 +9,7 @@ import JavaScriptCore
 ///     sunmao.window.at(x, y)                  -> window with titleBar | null
 ///     sunmao.window.setFrame(windowOrId, frame)
 ///     sunmao.window.animate(windowOrId, frame, {duration = 0.2}) -> Promise
+///     sunmao.window.preview(frame | null, {from, symbol})
 ///     sunmao.window.minimize(windowOrId)
 ///     sunmao.window.focus(windowOrId)
 ///     sunmao.window.screens()                 -> [{index, main, frame, visibleFrame}]
@@ -44,6 +45,31 @@ final class WindowModule: HostModule {
             let point = CGPoint(x: try arguments.number(at: 0, "x"), y: try arguments.number(at: 1, "y"))
             try WindowModule.requireAccessibility()
             return try WindowModule.window(at: point) ?? NSNull()
+        }
+
+        namespace.setFunction("preview") { [unowned self] arguments in
+            let owner = self.context.id
+            guard let value = arguments.value(at: 0) else {
+                DispatchQueue.main.async { FramePreview.shared.hide(owner: owner) }
+                return nil
+            }
+            let frame = try WindowModule.frame(value)
+            var start: CGRect?
+            var symbol: String?
+            if let options = arguments.value(at: 1) {
+                guard options.isObject else { throw PluginError("options must be an object, like {from: window.frame}") }
+                if let from = options.objectForKeyedSubscript("from"), !from.isUndefined, !from.isNull {
+                    start = try WindowModule.frame(from, "from")
+                }
+                if let name = options.objectForKeyedSubscript("symbol"), !name.isUndefined, !name.isNull {
+                    guard name.isString else { throw PluginError("symbol must be the name of an SF Symbol") }
+                    symbol = name.toString()
+                }
+            }
+            DispatchQueue.main.async {
+                FramePreview.shared.show(frame, from: start, symbol: symbol, owner: owner)
+            }
+            return nil
         }
 
         namespace.setFunction("minimize") { arguments in
@@ -132,6 +158,11 @@ final class WindowModule: HostModule {
         }
     }
 
+    func teardown() {
+        let owner = context.id
+        DispatchQueue.main.async { FramePreview.shared.hide(owner: owner) }
+    }
+
     private static func requireAccessibility() throws {
         guard Permission.accessibility.isGranted else {
             throw PluginError("Accessibility permission is not granted to Sunmao")
@@ -149,7 +180,7 @@ final class WindowModule: HostModule {
         return id
     }
 
-    private static func frame(_ value: JSValue?) throws -> CGRect {
+    private static func frame(_ value: JSValue?, _ name: String = "frame") throws -> CGRect {
         let numbers = ["x", "y", "width", "height"].compactMap { key -> Double? in
             guard let number = value?.objectForKeyedSubscript(key), number.isNumber, number.toDouble().isFinite else {
                 return nil
@@ -157,10 +188,10 @@ final class WindowModule: HostModule {
             return number.toDouble()
         }
         guard numbers.count == 4 else {
-            throw PluginError("frame must be {x, y, width, height}, all numbers")
+            throw PluginError("\(name) must be {x, y, width, height}, all numbers")
         }
         guard numbers[2] > 0, numbers[3] > 0 else {
-            throw PluginError("frame width and height must be greater than 0")
+            throw PluginError("\(name) width and height must be greater than 0")
         }
         return CGRect(x: numbers[0], y: numbers[1], width: numbers[2], height: numbers[3])
     }

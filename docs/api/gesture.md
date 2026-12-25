@@ -62,11 +62,16 @@ resting for a moment; a larger `maxMovement` starts to accept short swipes.
 
 Without `count: 2`, two quick taps call the callback twice.
 
-## onSwipe({fingers = 2, minDistance = 15}, callback) -> unsubscribe
+## onSwipe({fingers = 2, minDistance = 15, onUpdate}, callback) -> unsubscribe
 
 - `fingers`: whole number from 2 to 5, default 2. Exactly this many.
 - `minDistance`: how far the fingers have to go, in millimetres on the
   trackpad, from 5 to 60, default 15.
+- `onUpdate`: optional function, called while the fingers are down with the same
+  fields as `callback` whenever `direction` changes. It says what lifting now
+  would do; `direction` is `null` when that is nothing, and always at the end of
+  a touch that had one. Use it to show the user what is about to happen, for
+  example with [`sunmao.window.preview`](window.md).
 - `callback`: function, called with `{fingers, direction, x, y}` when the fingers
   have left the trackpad, if they ended up that far from where they started.
   Sliding back before lifting therefore cancels. `direction` is `"left"`,
@@ -92,6 +97,7 @@ react to them under a condition, such as the pointer being on a title bar.
 Throws like `onTap`, and:
 
 - `fingers must be a whole number from 2 to 5`
+- `onUpdate must be a function`
 - `minDistance must be a number of millimetres from 5 to 60`
 
 ## When gestures are not recognized

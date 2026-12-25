@@ -7,7 +7,8 @@ import JavaScriptCore
 ///
 ///     sunmao.gesture.onTap({fingers = 3, count = 1, maxDuration = 0.7, maxMovement = 8}, callback)
 ///         -> unsubscribe
-///     sunmao.gesture.onSwipe({fingers = 2, minDistance = 15}, callback) -> unsubscribe
+///     sunmao.gesture.onSwipe({fingers = 2, minDistance = 15, onUpdate}, callback)
+///         -> unsubscribe
 ///
 /// Needs no system permission. AppKit has no global events for these,
 /// so this reads raw touches through a private framework; see `TouchMonitor`.
@@ -19,6 +20,8 @@ final class GestureModule: HostModule {
     /// Callbacks by subscription. They stay here, on the plugin queue; the
     /// shared monitor never sees a JSValue.
     private var callbacks: [Int: JSValue] = [:]
+    /// `onUpdate` functions, by subscription.
+    private var updates: [Int: JSValue] = [:]
 
     init(context: PluginContext) {
         self.context = context
@@ -34,13 +37,18 @@ final class GestureModule: HostModule {
         namespace.setFunction("onSwipe") { [unowned self] arguments in
             let criteria = try GestureModule.swipeCriteria(from: arguments.value(at: 0))
             let callback = try arguments.function(at: 1, "callback")
-            return try self.subscribe(.swipe(criteria), callback)
+            var onUpdate: JSValue?
+            if let value = arguments.value(at: 0)?.objectForKeyedSubscript("onUpdate"), !value.isUndefined, !value.isNull {
+                onUpdate = try [value].function(at: 0, "onUpdate")
+            }
+            return try self.subscribe(.swipe(criteria), callback, onUpdate: onUpdate)
         }
     }
 
     func teardown() {
         for id in callbacks.keys { TouchMonitor.shared.unsubscribe(id) }
         callbacks.removeAll()
+        updates.removeAll()
     }
 
     static func criteria(from options: JSValue?) throws -> TapCriteria {
@@ -91,19 +99,25 @@ final class GestureModule: HostModule {
         return value.toDouble()
     }
 
-    private func subscribe(_ gesture: TouchMonitor.Gesture, _ callback: JSValue) throws -> Any {
+    private func subscribe(_ gesture: TouchMonitor.Gesture, _ callback: JSValue, onUpdate: JSValue? = nil) throws -> Any {
         let context = context
         let id = try TouchMonitor.shared.subscribe(gesture) { [weak self] id, event, point in
             var plain: [String: Any] = ["fingers": event.fingers, "x": Double(point.x), "y": Double(point.y)]
-            plain["direction"] = event.direction?.rawValue
+            if event.isUpdate {
+                plain["direction"] = event.direction?.rawValue ?? NSNull()
+            } else {
+                plain["direction"] = event.direction?.rawValue
+            }
             context.perform {
-                self?.callbacks[id]?.call(withArguments: [plain])
+                (event.isUpdate ? self?.updates[id] : self?.callbacks[id])?.call(withArguments: [plain])
             }
         }
         callbacks[id] = callback
+        updates[id] = onUpdate
 
         let unsubscribe: @convention(block) () -> Void = { [weak self] in
             guard let self, self.callbacks.removeValue(forKey: id) != nil else { return }
+            self.updates.removeValue(forKey: id)
             TouchMonitor.shared.unsubscribe(id)
         }
         return unsafeBitCast(unsubscribe, to: AnyObject.self)
@@ -281,8 +295,10 @@ private final class TouchMonitor {
 
     struct Event {
         let fingers: Int
-        /// Nil for a tap.
+        /// Nil for a tap, and for an update when lifting would do nothing.
         var direction: SwipeCriteria.Direction?
+        /// Not the swipe itself, but what it would be if the fingers lifted.
+        var isUpdate = false
     }
 
     typealias Handler = (_ subscription: Int, Event, CGPoint) -> Void
@@ -299,6 +315,8 @@ private final class TouchMonitor {
     private struct Trackpad {
         var recognizer = TapRecognizer()
         var swipes = SwipeTracker()
+        /// The swipe each subscription would get if the fingers lifted now.
+        var pending: [Int: SwipeCriteria.Direction] = [:]
         /// By subscription.
         var taps: [Int: TapCounter] = [:]
         let width: Double
@@ -455,13 +473,31 @@ private final class TouchMonitor {
             }
         }
         var swiped: [(id: Int, subscriber: Subscriber, event: Event)] = []
+        var updated = swiped
         var swipeDuration = 0.0
-        if let progress = trackpad.swipes.process(frame) {
-            swipeDuration = progress.duration
+        if let outcome = trackpad.swipes.process(frame) {
             for (id, subscriber) in self.subscribers {
-                guard let criteria = subscriber.swipe, let direction = criteria.direction(of: progress)
-                else { continue }
-                swiped.append((id, subscriber, Event(fingers: criteria.fingers, direction: direction)))
+                guard let criteria = subscriber.swipe else { continue }
+                let before = trackpad.pending[id]
+                var after: SwipeCriteria.Direction?
+                switch outcome {
+                case .moving(let progress):
+                    after = criteria.direction(of: progress, pending: before)
+                    // With the trackpad pressed the fingers drag something.
+                    if after != before, CGEventSource.buttonState(.hidSystemState, button: .left) { after = nil }
+                case .ended(let progress):
+                    // What was pending, so that what was announced happens.
+                    swipeDuration = progress.duration
+                    if let before {
+                        swiped.append((id, subscriber, Event(fingers: criteria.fingers, direction: before)))
+                    }
+                case .cancelled:
+                    break
+                }
+                trackpad.pending[id] = after
+                if after != before {
+                    updated.append((id, subscriber, Event(fingers: criteria.fingers, direction: after, isUpdate: true)))
+                }
             }
         }
         let finished = trackpad.recognizer.process(frame)
@@ -485,6 +521,13 @@ private final class TouchMonitor {
         lock.unlock()
 
         if !swiped.isEmpty { report(swiped, isDragging: Self.wasPressed(within: swipeDuration)) }
+
+        // After the swipe itself, so that a preview goes when the real thing
+        // has begun.
+        if !updated.isEmpty {
+            let point = CGEvent(source: nil)?.location ?? .zero
+            for (id, subscriber, event) in updated { subscriber.handler(id, event, point) }
+        }
 
         guard let sequence = finished else { return }
 
