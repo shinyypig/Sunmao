@@ -111,7 +111,7 @@ plugin.
 | [`sunmao.ocr`](api/ocr.md) | `ocr` | Recognize text in an image | |
 | [`sunmao.clipboard`](api/clipboard.md) | `clipboard` | Read, write and watch the clipboard | |
 | [`sunmao.window`](api/window.md) | `window` | Find, move, resize and focus windows | Accessibility |
-| [`sunmao.ui`](api/ui.md) | `ui` | HUD, picker, pinned images, menu bar items | |
+| [`sunmao.ui`](api/ui.md) | `ui` | HUD, picker, shelf of cards, pinned images, menu bar items | |
 | [`sunmao.http`](api/http.md) | `http` | HTTPS requests to the declared hosts | |
 | [`sunmao.notify`](api/notify.md) | `notify` | User notifications | Notifications |
 
@@ -165,7 +165,7 @@ Each of these is a complete plugin in a few dozen lines:
 - [`screenshot`](../plugins/screenshot): a hot key setting, the screenshot
   interface with annotations, clipboard, saving a file.
 - [`clipboard-history`](../plugins/clipboard-history): clipboard, storage,
-  picker, paste; reads settings where they are used.
+  shelf, paste; reads settings where they are used.
 - [`window-snap`](../plugins/window-snap): swipes on title bars, one hot
   key setting per action, and windows.
 - [`menubar-weather`](../plugins/menubar-weather): http, timer, menu bar item;

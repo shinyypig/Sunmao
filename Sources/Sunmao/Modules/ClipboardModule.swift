@@ -9,6 +9,9 @@ import UniformTypeIdentifiers
 ///     sunmao.clipboard.readImage()         -> image | null
 ///     sunmao.clipboard.writeImage(image)
 ///     sunmao.clipboard.onChange(callback)  -> unsubscribe
+///     sunmao.clipboard.capture()           -> clip | null
+///     sunmao.clipboard.restore(clipId, {plain})
+///     sunmao.clipboard.keepClips(clipIds)
 ///
 /// Reads and writes return a result, so they wait for the main queue. That
 /// is safe because the main queue never waits for a plugin queue.
@@ -60,6 +63,35 @@ final class ClipboardModule: HostModule {
                 throw PluginError("could not encode the image")
             }
             try self.write { $0.setData(data, forType: .png) }
+            return nil
+        }
+
+        let clips = ClipStore(dataDirectory: context.dataDirectory)
+
+        namespace.setFunction("capture") { _ in
+            let (contents, app) = try DispatchQueue.main.sync { () throws -> (ClipStore.Contents?, NSRunningApplication?) in
+                try ClipboardModule.checkReadable()
+                return (ClipStore.read(.general), NSWorkspace.shared.frontmostApplication)
+            }
+            guard let contents, var clip = try clips.add(contents) else { return NSNull() }
+            clip["app"] = app?.localizedName ?? NSNull()
+            clip["bundleId"] = app?.bundleIdentifier ?? NSNull()
+            return clip
+        }
+
+        namespace.setFunction("restore") { [unowned self] arguments in
+            let id = try arguments.string(at: 0, "clipId")
+            let plain = arguments.value(at: 1)?.objectForKeyedSubscript("plain")?.toBool() ?? false
+            guard let contents = clips.contents(id) else { throw PluginError("there is no clip with this id") }
+            try self.write { ClipStore.write(contents, plain: plain, to: $0) }
+            return nil
+        }
+
+        namespace.setFunction("keepClips") { arguments in
+            guard let ids = arguments.value(at: 0), ids.isArray, let ids = ids.toArray() as? [String] else {
+                throw PluginError("clipIds must be an array of strings")
+            }
+            clips.keepOnly(Set(ids))
             return nil
         }
 

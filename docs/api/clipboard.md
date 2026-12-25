@@ -77,6 +77,43 @@ Not reported:
   `org.nspasteboard.TransientType`).
 - The clipboard being emptied.
 
+## capture() -> clip | null
+
+Keeps the current contents, with their formatting, as a file in the plugin's
+data folder, and describes them:
+
+- `id`: string, for `restore` and `keepClips`, and `clip` in
+  [`sunmao.ui.shelf`](ui.md)
+- `kind`: `"text"`, `"image"` or `"files"`
+- `text`: the full text; for files their names; `""` for images
+- `files`: array of paths, only for files
+- `width`, `height`: in pixels, only for images
+- `bytes`: size of the clip
+- `hash`: equal for equal contents, whatever the formatting
+- `app`, `bundleId`: the app in front, usually the one copied from; can be `null`
+
+`null` if the clipboard is empty, holds something else, is marked as secret by a
+password manager, or is larger than 20 MB.
+
+```js
+sunmao.clipboard.onChange(() => {
+  const clip = sunmao.clipboard.capture();
+  if (clip) console.log(clip.kind, clip.app);
+});
+```
+
+## restore(clipId, {plain = false})
+
+Puts a clip back on the clipboard. `plain` drops the formatting of a text, and
+turns files into their paths. Not reported to the plugin's own `onChange`.
+
+Throws `there is no clip with this id`.
+
+## keepClips(clipIds)
+
+Deletes all of the plugin's clips except these. Clips are never deleted
+otherwise, so call it whenever one is no longer needed, and once at the start.
+
 ## Limits
 
 - The clipboard is checked about twice a second. Of several changes in between

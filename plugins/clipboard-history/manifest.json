@@ -1,38 +1,53 @@
 {
   "id": "clipboard-history",
   "name": "Clipboard History",
-  "version": "1.1.0",
+  "version": "2.0.0",
   "apiVersion": 1,
-  "description": "Remembers the texts you copied; a hot key lists them and pastes the one you choose.",
+  "description": "Remembers the texts, images and files you copied. A hot key shows them as cards; click one to paste it.",
   "icon": "doc.on.clipboard",
-  "permissions": ["clipboard", "hotkey", "input", "ui"],
+  "permissions": [
+    "clipboard",
+    "hotkey",
+    "input",
+    "ui"
+  ],
   "settings": [
-    { "key": "hotkey", "type": "hotkey", "title": "Show history", "default": "cmd+shift+v" },
+    {
+      "key": "hotkey",
+      "type": "hotkey",
+      "title": "Show history",
+      "default": "cmd+shift+v"
+    },
     {
       "key": "pasteImmediately",
       "type": "toggle",
       "title": "Paste after choosing",
-      "description": "When off, the chosen text is only put on the clipboard.",
+      "description": "When off, your choice is only put on the clipboard.",
       "default": true
+    },
+    {
+      "key": "plainText",
+      "type": "toggle",
+      "title": "Always paste without formatting",
+      "description": "When off, hold Shift while choosing to do it once.",
+      "default": false
     },
     {
       "key": "maxItems",
       "type": "number",
       "title": "Items to keep",
-      "description": "Older items are deleted the next time you copy something.",
-      "default": 50,
+      "description": "Pinned items do not count. Older ones are deleted the next time you copy something.",
+      "default": 200,
       "min": 1,
-      "max": 500
+      "max": 1000,
+      "step": 50
     },
     {
-      "key": "maxLength",
-      "type": "number",
-      "title": "Longest text to keep",
-      "description": "In characters. Longer texts are not remembered.",
-      "default": 10000,
-      "min": 1,
-      "max": 100000,
-      "step": 1000
+      "key": "ignoredApps",
+      "type": "text",
+      "title": "Ignore copies from",
+      "description": "Names of apps, separated by commas.",
+      "placeholder": "Passwords, Terminal"
     }
   ]
 }

@@ -5,6 +5,7 @@ import JavaScriptCore
 ///
 ///     sunmao.ui.hud(text, {duration})
 ///     sunmao.ui.pick({items, placeholder})                 -> Promise<item | null>
+///     sunmao.ui.shelf({items, placeholder, onPin, onRemove, onClear}) -> Promise<{id, plain} | null>
 ///     sunmao.ui.pin(image, {x, y})                         -> {close()}
 ///     sunmao.ui.statusItem({title, symbol, menu, onClick}) -> {update(changes), remove()}
 ///
@@ -50,6 +51,7 @@ final class UIModule: HostModule {
     func install(into namespace: JSValue) {
         namespace.setFunction("hud") { [unowned self] arguments in try self.hud(arguments) }
         namespace.setFunction("pick") { [unowned self] arguments in try self.pick(arguments) }
+        namespace.setFunction("shelf") { [unowned self] arguments in try self.shelf(arguments) }
         namespace.setFunction("pin") { [unowned self] arguments in try self.pin(arguments) }
         namespace.setFunction("statusItem") { [unowned self] arguments in try self.statusItem(arguments) }
     }
@@ -62,6 +64,7 @@ final class UIModule: HostModule {
         DispatchQueue.main.async { [surfaces, owner] in
             surfaces.closeAll()
             PickerPanel.dismiss(owner: owner)
+            ShelfPanel.dismiss(owner: owner)
             HUDOverlay.shared.dismiss(owner: owner)
         }
     }
@@ -131,6 +134,65 @@ final class UIModule: HostModule {
     private func finishPick(_ id: Int, _ result: Result<Int?, Error>) {
         guard let pick = picks.removeValue(forKey: id) else { return }
         pick.settle(result.map { index in index.map { pick.items[$0] } ?? NSNull() })
+    }
+
+    // MARK: shelf
+
+    private func shelf(_ arguments: [JSValue]) throws -> Any? {
+        let options = try UIOptions(arguments.value(at: 0), "options")
+        let placeholder = try options.string("placeholder") ?? "Search"
+        guard let values = try options.array("items") else { throw PluginError("items must be an array") }
+        let items = try values.enumerated().map { index, value in try shelfItem(value, "items[\(index)]") }
+        guard Set(items.map(\.id)).count == items.count else { throw PluginError("every item needs its own id") }
+
+        var functions: [String: Int] = [:]
+        for name in ["onPin", "onRemove", "onClear"] {
+            guard let function = try options.function(name) else { continue }
+            let id = makeID()
+            callbacks[id] = function
+            functions[name] = id
+        }
+        let clips = ClipStore(dataDirectory: context.dataDirectory)
+        let changed: (ShelfModel.Change) -> Void = { [weak self, context, functions] change in
+            let (name, arguments): (String, [Any]) = switch change {
+            case .pin(let id, let isPinned): ("onPin", [id, isPinned])
+            case .remove(let id): ("onRemove", [id])
+            case .clear: ("onClear", [])
+            }
+            guard let callback = functions[name] else { return }
+            context.perform { self?.callbacks[callback]?.call(withArguments: arguments) }
+        }
+        return context.makePromise(in: JSContext.current()) { settle in
+            let finish: (ShelfPanel.Choice?) -> Void = { [weak self, context, functions] choice in
+                context.perform { functions.values.forEach { self?.callbacks.removeValue(forKey: $0) } }
+                settle(.success(choice.map { ["id": $0.id, "plain": $0.plain] } ?? NSNull()))
+            }
+            DispatchQueue.main.async { [owner] in
+                let model = ShelfModel(items: items, clips: clips, changed: changed)
+                ShelfPanel.open(model: model, placeholder: placeholder, owner: owner, completion: finish)
+            }
+        }
+    }
+
+    private func shelfItem(_ value: JSValue, _ name: String) throws -> ShelfItem {
+        guard value.isObject else { throw PluginError("\(name) must be an object") }
+        let fields = try UIOptions(value, name, path: name + ".")
+        guard let id = try fields.string("id") else { throw PluginError("\(name).id must be a string") }
+        guard let kind = try fields.string("kind").flatMap(ShelfItem.Kind.init) else {
+            throw PluginError("\(name).kind must be \"text\", \"image\" or \"files\"")
+        }
+        var item = ShelfItem(id: id, kind: kind)
+        item.text = try fields.string("text") ?? ""
+        item.files = try fields.array("files")?.map { $0.toString() } ?? []
+        item.clip = try fields.string("clip")
+        item.width = try fields.number("width").map { Int($0) }
+        item.height = try fields.number("height").map { Int($0) }
+        item.length = try fields.number("length").map { Int($0) }
+        item.app = try fields.string("app")
+        item.bundleId = try fields.string("bundleId")
+        item.date = try fields.number("date").map { Date(timeIntervalSince1970: $0 / 1000) }
+        item.isPinned = fields["pinned"]?.toBool() ?? false
+        return item
     }
 
     // MARK: pin
