@@ -59,6 +59,11 @@ final class PanelController: NSObject, NSPopoverDelegate {
         popover.animates = false
         popover.contentViewController = makeContent()
         popover.delegate = self
+        // Left alone it takes the look of the menu bar, which can be dark in
+        // light mode, while its content follows the app: unreadable.
+        popover.appearance = NSApp.effectiveAppearance
+        // Lets the content's own background reach into the arrow.
+        popover.hasFullSizeContent = true
         popover.show(relativeTo: view.bounds, of: view, preferredEdge: .minY)
         guard popover.isShown else { return }
         self.popover = popover

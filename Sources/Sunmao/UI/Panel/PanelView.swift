@@ -31,6 +31,9 @@ struct PanelView: View {
             footer
         }
         .frame(width: Layout.width)
+        // Not the popover's translucent material: how that looks depends on
+        // what is behind it, and the labels have to be readable on all of it.
+        .background { Color(nsColor: .windowBackgroundColor).ignoresSafeArea() }
     }
 
     // MARK: Plugins

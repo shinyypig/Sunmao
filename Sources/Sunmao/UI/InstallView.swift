@@ -138,16 +138,23 @@ enum PluginRemoval {
             : L("Its folder is moved to the Trash.")
         let data = record.manifest == nil
             ? ""
-            : " " + L("Its settings, stored data and log are deleted and cannot be recovered.")
+            : "\n\n" + L("Its settings, stored data and log are deleted and cannot be recovered.")
         alert.informativeText = folder + data
         alert.addButton(withTitle: L("Remove")).hasDestructiveAction = true
         alert.addButton(withTitle: L("Cancel"))
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
-
-        do {
-            try plugins.remove(record)
-        } catch {
-            NSAlert(error: error).runModal()
+        let remove = { (response: NSApplication.ModalResponse) in
+            guard response == .alertFirstButtonReturn else { return }
+            do {
+                try plugins.remove(record)
+            } catch {
+                NSAlert(error: error).runModal()
+            }
+        }
+        // Not simply the key window: that can be an overlay of a plugin.
+        if let window = NSApp.windows.first(where: { $0.isVisible && $0.styleMask.contains(.titled) && !($0 is NSPanel) }) {
+            alert.beginSheetModal(for: window, completionHandler: remove)
+        } else {
+            remove(alert.runModal())
         }
     }
 }

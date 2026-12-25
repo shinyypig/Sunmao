@@ -49,23 +49,25 @@ struct PluginsView: View {
 
     var body: some View {
         NavigationSplitView {
-            List(selection: $model.selection) {
-                Section(L("Plugins")) {
-                    ForEach(plugins.records, id: \.folder) { record in
-                        PluginRow(record: record, isEnabled: enabledBinding(for: record))
-                            .tag(Selection.plugin(record.folder))
+            // One above the other, not the button over the list, whose rows
+            // would show through.
+            VStack(spacing: 0) {
+                List(selection: $model.selection) {
+                    Section(L("Plugins")) {
+                        ForEach(plugins.records, id: \.folder) { record in
+                            PluginRow(record: record, isEnabled: enabledBinding(for: record))
+                                .tag(Selection.plugin(record.folder))
+                        }
+                    }
+                    Section("Sunmao") {
+                        Label(L("General"), systemImage: "gearshape")
+                            .tag(Selection.general)
+                        Label(L("Host Log"), systemImage: "text.alignleft")
+                            .tag(Selection.hostLog)
+                        Label(L("About"), systemImage: "info.circle")
+                            .tag(Selection.about)
                     }
                 }
-                Section("Sunmao") {
-                    Label(L("General"), systemImage: "gearshape")
-                        .tag(Selection.general)
-                    Label(L("Host Log"), systemImage: "text.alignleft")
-                        .tag(Selection.hostLog)
-                    Label(L("About"), systemImage: "info.circle")
-                        .tag(Selection.about)
-                }
-            }
-            .safeAreaInset(edge: .bottom, spacing: 0) {
                 HStack {
                     Button { model.install.present() } label: {
                         Image(systemName: "plus")
@@ -82,8 +84,12 @@ struct PluginsView: View {
             .toolbar(removing: .sidebarToggle)
             .navigationSplitViewColumnWidth(min: 200, ideal: 230, max: 320)
         } detail: {
+            // The minimum of 0 matters: a page that does not scroll would
+            // otherwise ask for the height its texts need when squeezed to no
+            // width, and the split view, sidebar and all, grows out of the
+            // window.
             detail
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
         }
         .sheet(isPresented: Bindable(model.install).isPresented) {
             InstallView(plugins: plugins, model: model.install) { record in
@@ -214,9 +220,12 @@ final class PluginsWindowController {
     }
 
     private func makeWindow() -> NSWindow {
-        let hosting = NSHostingController(rootView: PluginsView(plugins: plugins, permissions: permissions, model: model))
-        // The user sizes this window, not its content.
-        hosting.sizingOptions = []
+        // The user sizes this window, not its content, down to a minimum.
+        // SwiftUI manages that; setting it on the window has no effect.
+        let hosting = NSHostingController(
+            rootView: PluginsView(plugins: plugins, permissions: permissions, model: model)
+                .frame(minWidth: 640, minHeight: 400))
+        hosting.sizingOptions = .minSize
         let window = NSWindow(contentViewController: hosting)
         window.title = L("Sunmao Settings")
         languageObserver = NotificationCenter.default.addObserver(
@@ -224,7 +233,6 @@ final class PluginsWindowController {
         ) { [weak window] _ in MainActor.assumeIsolated { window?.title = L("Sunmao Settings") } }
         window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
         window.isReleasedWhenClosed = false
-        window.contentMinSize = NSSize(width: 640, height: 400)
         window.setContentSize(NSSize(width: 800, height: 560))
         window.center()
         // Restores the last frame, if there is one.
