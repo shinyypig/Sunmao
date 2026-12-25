@@ -21,6 +21,7 @@ final class PluginsWindowModel {
     var selection: Selection?
     var tab = PluginDetailView.Tab.overview
     var hasCopiedDiagnostics = false
+    let updates = UpdateCheck()
     let feed = LogFeed()
     let settings = PluginSettingsModel()
     let login = LoginItemModel()

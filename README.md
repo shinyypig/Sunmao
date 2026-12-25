@@ -178,6 +178,10 @@ which allows only what you approved. Within that they can do harm: one that may
 read the clipboard and contact a host can send what you copy there. Read the list,
 and the code; it is short.
 
+**Does Sunmao itself go online?**
+Only when you ask it to: to install a plugin from GitHub, or to look for a new
+version with the button on the About page. It never checks by itself.
+
 **A plugin does nothing.**
 Its Log tab in the settings says why. Most often a macOS permission is missing.
 

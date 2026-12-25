@@ -10,13 +10,15 @@ struct AboutView: View {
         VStack(spacing: 10) {
             Image(nsImage: NSApp.applicationIconImage)
                 .resizable()
-                .frame(width: 112, height: 112)
+                .frame(width: 88, height: 88)
                 .accessibilityHidden(true)
             Text(verbatim: "Sunmao 榫卯")
                 .font(.title.bold())
             Text(L("Version %@", Diagnostics.version))
                 .foregroundStyle(.secondary)
                 .textSelection(.enabled)
+            update
+                .padding(.top, 6)
             Text(L("Free and open source, under the MIT License."))
                 .padding(.top, 6)
             Button(model.hasCopiedDiagnostics ? L("Copied") : L("Copy Diagnostics")) {
@@ -33,9 +35,40 @@ struct AboutView: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: 340)
         }
-        .padding(30)
+        .padding(20)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .onDisappear { model.hasCopiedDiagnostics = false }
+        .onDisappear {
+            model.hasCopiedDiagnostics = false
+            model.updates.reset()
+        }
+    }
+
+    private var update: some View {
+        VStack(spacing: 6) {
+            if case .available(let release) = model.updates.status {
+                Text(L("%@ is available.", String(release.tag.dropFirst())))
+                Button(L("Open Download Page")) { NSWorkspace.shared.open(release.page) }
+                    .buttonStyle(.borderedProminent)
+            } else {
+                Button(L("Check for Updates")) { Task { await model.updates.check() } }
+                    .disabled(model.updates.status == .checking)
+                    .help(L("Asks GitHub once. Sunmao never does this by itself."))
+                Group {
+                    switch model.updates.status {
+                    case .checking: Text(L("Checking…"))
+                    case .upToDate: Text(L("This is the newest version."))
+                    case .failed(let reason): Text(reason)
+                    // Keeps its place, so that nothing jumps.
+                    case .idle, .available: Text(verbatim: " ")
+                    }
+                }
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: 340)
+            }
+        }
     }
 }
 
