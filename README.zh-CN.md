@@ -6,6 +6,8 @@
 **一个小巧的 app，装下 Mac 上所有的小工具。**<br>
 系统权限只授权一次，剩下的交给插件：自己写，或者让 AI 写。
 
+<a href="https://github.com/shinyypig/Sunmao/releases"><img src="https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD-macOS_%E7%89%88-447a72?style=for-the-badge&logo=apple&logoColor=white" alt="下载 macOS 版"></a>
+
 <img src="https://img.shields.io/badge/macOS-26%2B-447a72?style=flat-square" alt="macOS: 26+">
 <img src="https://img.shields.io/badge/Swift-6.2%2B-f05138?style=flat-square" alt="Swift: 6.2+">
 <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-2f4550?style=flat-square" alt="MIT"></a>
@@ -21,7 +23,7 @@
 名字取自榫卯：不用钉子，靠形状咬合。
 
 > [!NOTE]
-> Sunmao 还很年轻，目前没有现成的安装包，但[自己编译](#安装)只要一条命令。难免有不完善的地方，欢迎反馈。
+> 目前是早期预览版，难免有不完善的地方，欢迎反馈。
 
 ## 特点
 
@@ -65,7 +67,24 @@
 
 ## 安装
 
-需要 macOS 26 或更高版本，以及 Swift 6.2 工具链。装好苹果的命令行工具（`xcode-select --install`）就够了，不需要 Xcode。
+需要 macOS 26 或更高版本，以及 Apple 芯片的 Mac。
+
+1. 从 [Releases](https://github.com/shinyypig/Sunmao/releases) 下载 `Sunmao-<版本号>.dmg`。
+2. 打开后，把 Sunmao 拖到 Applications（应用程序）。
+3. 从“应用程序”里打开 Sunmao。**第一次会被 macOS 拦住**，因为预览版没有经过苹果公证。点**完成**，再到“系统设置 → 隐私与安全性”，往下滚动，点 Sunmao 旁边的**仍要打开**。
+
+每次下载新版本，只需要这样操作一次。如果不想信任网上下载的文件，可以[自己编译](#自己编译)。想核对文件，就把 `shasum -a 256 Sunmao-<版本号>.dmg` 的结果和发布页里的 `.sha256` 文件对比。
+
+第一次启动时，Sunmao 会列出它用得到的权限：
+
+| 权限 | 用途 |
+| --- | --- |
+| 辅助功能 | 模拟按键和点击、移动窗口、读取选中的文字 |
+| 屏幕录制 | 截图 |
+
+### 自己编译
+
+需要 Swift 6.2 工具链。装好苹果的命令行工具（`xcode-select --install`）就够了，不需要 Xcode。
 
 ```bash
 git clone https://github.com/shinyypig/Sunmao.git
@@ -73,13 +92,6 @@ cd Sunmao
 Scripts/build-app.sh
 open build/Sunmao.app
 ```
-
-想长期使用，可以把 `build/Sunmao.app` 移到“应用程序”文件夹。第一次启动时，Sunmao 会列出它用得到的权限：
-
-| 权限 | 用途 |
-| --- | --- |
-| 辅助功能 | 模拟按键和点击、移动窗口、读取选中的文字 |
-| 屏幕录制 | 截图 |
 
 <details>
 <summary><b>重新编译后不丢失权限</b></summary>

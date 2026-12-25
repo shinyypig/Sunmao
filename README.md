@@ -6,6 +6,8 @@
 **One small app for all the little Mac tools.**<br>
 It holds the system permissions once; plugins, written by you or by an AI, do the rest.
 
+<a href="https://github.com/shinyypig/Sunmao/releases"><img src="https://img.shields.io/badge/Download-for_macOS-447a72?style=for-the-badge&logo=apple&logoColor=white" alt="Download for macOS"></a>
+
 <img src="https://img.shields.io/badge/macOS-26%2B-447a72?style=flat-square" alt="macOS: 26+">
 <img src="https://img.shields.io/badge/Swift-6.2%2B-f05138?style=flat-square" alt="Swift: 6.2+">
 <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-2f4550?style=flat-square" alt="MIT"></a>
@@ -25,8 +27,7 @@ sentence.
 The name is 榫卯, mortise and tenon: the joint that holds without nails.
 
 > [!NOTE]
-> Sunmao is young. There is no ready-made download yet; [building it](#install)
-> takes one command. Expect rough edges, and please report them.
+> This is an early preview. Expect rough edges, and please report them.
 
 ## Features
 
@@ -77,7 +78,28 @@ or click it to draw on it first.
 
 ## Install
 
-You need macOS 26 or later and a Swift 6.2 toolchain. Apple's Command Line Tools
+You need macOS 26 or later on a Mac with Apple silicon.
+
+1. Download `Sunmao-<version>.dmg` from the [releases](https://github.com/shinyypig/Sunmao/releases).
+2. Open it and drag Sunmao onto Applications.
+3. Open Sunmao from Applications. **The first time, macOS refuses**, because the
+   preview is not notarized by Apple. Click **Done**, go to System Settings →
+   Privacy & Security, scroll down, and click **Open Anyway** next to Sunmao.
+
+You do that once per download. If you would rather not trust a file from the
+internet, [build it yourself](#build-it-yourself). To check the file, compare
+`shasum -a 256 Sunmao-<version>.dmg` with the `.sha256` file of the release.
+
+On the first start Sunmao shows which permissions it can use:
+
+| Permission | For |
+| --- | --- |
+| Accessibility | pressing keys and clicking, moving windows, reading selected text |
+| Screen Recording | screenshots |
+
+### Build it yourself
+
+This takes a Swift 6.2 toolchain. Apple's Command Line Tools
 are enough (`xcode-select --install`); Xcode is not required.
 
 ```bash
@@ -86,14 +108,6 @@ cd Sunmao
 Scripts/build-app.sh
 open build/Sunmao.app
 ```
-
-Move `build/Sunmao.app` to your Applications folder if you want to keep it there.
-On the first start Sunmao shows which permissions it can use:
-
-| Permission | For |
-| --- | --- |
-| Accessibility | pressing keys and clicking, moving windows, reading selected text |
-| Screen Recording | screenshots |
 
 <details>
 <summary><b>Keep the permissions when you build again</b></summary>

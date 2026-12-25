@@ -25,6 +25,8 @@ BIN="$(swift build -c "$CONFIG" --show-bin-path)/Sunmao"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS"
 cp "$BIN" "$APP/Contents/MacOS/Sunmao"
+# Debug symbols name every source file by its path on this Mac.
+if [ "$CONFIG" = release ]; then strip -S "$APP/Contents/MacOS/Sunmao"; fi
 cp "$ROOT/Resources/Info.plist" "$APP/Contents/Info.plist"
 mkdir -p "$APP/Contents/Resources"
 cp -R "$ROOT/Resources/"*.lproj "$APP/Contents/Resources/"
