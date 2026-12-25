@@ -157,6 +157,13 @@ final class PluginsWindowController {
         window.present()
     }
 
+    /// Shows the window with one plugin selected, on its settings if it has
+    /// any.
+    func show(selecting id: String) {
+        // TODO: select the plugin and its settings tab.
+        show()
+    }
+
     private func makeWindow() -> NSWindow {
         let hosting = NSHostingController(rootView: PluginsView(plugins: plugins, model: PluginsWindowModel()))
         // The user sizes this window, not its content.

@@ -9,11 +9,13 @@ import Foundation
 ///   "version": "1.0.0",
 ///   "apiVersion": 1,
 ///   "description": "Three-finger tap as middle click",
+///   "icon": "computermouse",
 ///   "permissions": ["gesture", "input"],
-///   "hosts": ["api.example.com"]
+///   "hosts": ["api.example.com"],
+///   "settings": [{ "key": "fingers", "type": "select", "title": "Fingers", "options": [3, 4] }]
 /// }
 /// ```
-struct PluginManifest: Codable, Equatable {
+struct PluginManifest: Decodable, Equatable {
     /// The host API version this build implements.
     static let currentAPIVersion = 1
 
@@ -24,6 +26,9 @@ struct PluginManifest: Codable, Equatable {
     /// The host API version the plugin was written against.
     let apiVersion: Int
     var description: String?
+    /// An SF Symbol name shown for the plugin. A file `icon.png` in the
+    /// plugin folder takes precedence.
+    var icon: String?
     /// Entry script, relative to the plugin folder. Defaults to `main.js`.
     var main: String?
     /// Host modules the plugin may use. A module that names a permission is
@@ -31,6 +36,8 @@ struct PluginManifest: Codable, Equatable {
     var permissions: [String]?
     /// Host names the `http` module may contact. Exact match, or `*.example.com`.
     var hosts: [String]?
+    /// Settings the host shows for the plugin. See `SettingDefinition`.
+    var settings: [SettingDefinition]?
 
     var entry: String { main ?? "main.js" }
     var grantedPermissions: Set<String> { Set(permissions ?? []) }
@@ -49,6 +56,7 @@ struct PluginManifest: Codable, Equatable {
         } catch let error as DecodingError {
             throw PluginError("manifest.json: \(describe(error))")
         }
+        // A PluginError from a setting's own decoding passes through as is.
         try manifest.validate()
         return manifest
     }
@@ -64,6 +72,10 @@ struct PluginManifest: Codable, Equatable {
             throw PluginError(
                 "manifest.json: apiVersion \(apiVersion) is not supported (this host implements \(PluginManifest.currentAPIVersion))"
             )
+        }
+        var keys: Set<String> = []
+        for setting in settings ?? [] where !keys.insert(setting.key).inserted {
+            throw PluginError("manifest.json: two settings use the key \"\(setting.key)\"")
         }
         guard !entry.contains(".."), !entry.hasPrefix("/") else {
             throw PluginError("manifest.json: main must be a path inside the plugin folder")

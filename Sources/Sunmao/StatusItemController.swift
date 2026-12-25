@@ -93,6 +93,8 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         switch record.state {
         case .disabled, .running:
             break
+        case .paused:
+            menuItem.title += " — paused"
         case .loading:
             menuItem.title += " — loading"
         case .unresponsive:

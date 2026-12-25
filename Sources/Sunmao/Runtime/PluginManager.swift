@@ -5,6 +5,8 @@ import Observation
 struct PluginRecord: Identifiable {
     enum State: Equatable {
         case disabled
+        /// Enabled, but not loaded while all plugins are paused.
+        case paused
         case loading
         case running
         /// Its JavaScript has been running without returning for a while.
@@ -52,6 +54,21 @@ final class PluginManager {
         watchdog = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.checkResponsiveness() }
         }
+    }
+
+    /// While paused no plugin is loaded. Which plugins are enabled is kept,
+    /// and they all load again when the pause ends.
+    private(set) var isPaused = UserDefaults.standard.bool(forKey: "paused")
+
+    func setPaused(_ paused: Bool) {
+        guard paused != isPaused else { return }
+        isPaused = paused
+        UserDefaults.standard.set(paused, forKey: "paused")
+        LogStore.shared.log("host", .info, paused ? "all plugins paused" : "plugins resumed")
+        if paused {
+            for id in Array(runtimes.keys) { unload(id) }
+        }
+        rescan()
     }
 
     func isEnabled(_ id: String) -> Bool {
@@ -150,7 +167,7 @@ final class PluginManager {
                 if case .failed = state { kept = state }
                 found.append(PluginRecord(
                     id: manifest.id, folder: folder, directory: directory, manifest: manifest,
-                    state: isEnabled(manifest.id) ? state : kept
+                    state: isEnabled(manifest.id) ? (isPaused ? .paused : state) : kept
                 ))
             } catch {
                 found.append(PluginRecord(
@@ -166,7 +183,8 @@ final class PluginManager {
         for id in runtimes.keys where !loadable.contains(id) {
             unload(id)
         }
-        for record in found where record.manifest != nil && isEnabled(record.id) && runtimes[record.id] == nil {
+        for record in found
+        where !isPaused && record.manifest != nil && isEnabled(record.id) && runtimes[record.id] == nil {
             load(record.id)
         }
 
@@ -212,6 +230,10 @@ final class PluginManager {
 
     private func load(_ id: String) {
         unload(id)
+        guard !isPaused else {
+            setState(id, .paused)
+            return
+        }
         guard let index = records.firstIndex(where: { $0.id == id }) else { return }
         let record = records[index]
 

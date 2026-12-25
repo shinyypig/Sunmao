@@ -4,6 +4,7 @@ extension PluginRecord.State {
     var label: String {
         switch self {
         case .disabled: "Disabled"
+        case .paused: "Paused"
         case .loading: "Loading"
         case .running: "Running"
         case .unresponsive: "Not Responding"
@@ -13,7 +14,7 @@ extension PluginRecord.State {
 
     var color: Color {
         switch self {
-        case .disabled: .secondary
+        case .disabled, .paused: .secondary
         case .loading: .blue
         case .running: .green
         case .unresponsive: .orange
@@ -25,6 +26,7 @@ extension PluginRecord.State {
     var symbolName: String {
         switch self {
         case .disabled: "circle"
+        case .paused: "pause.circle"
         case .loading: "circle.dotted"
         case .running: "circle.fill"
         case .unresponsive: "exclamationmark.triangle.fill"
@@ -35,7 +37,7 @@ extension PluginRecord.State {
     var needsAttention: Bool {
         switch self {
         case .unresponsive, .failed: true
-        case .disabled, .loading, .running: false
+        case .disabled, .paused, .loading, .running: false
         }
     }
 

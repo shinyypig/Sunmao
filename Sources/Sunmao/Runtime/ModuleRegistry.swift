@@ -11,6 +11,7 @@ enum ModuleRegistry {
         NotifyModule.self,
         OCRModule.self,
         ScreenshotModule.self,
+        SettingsModule.self,
         StorageModule.self,
         UIModule.self,
         WindowModule.self,
