@@ -1,0 +1,9 @@
+{
+  "Join Meeting": "一键入会",
+  "Copy an invitation to a Tencent Meeting, Feishu or Zoom meeting, and join it with one click in the menu bar.": "复制腾讯会议、飞书或 Zoom 的会议邀请，在菜单栏点一下就能加入。",
+  "Show the button for (minutes)": "按钮显示时长（分钟）",
+  "After you copy an invitation, and again before the meeting starts if the invitation says when.": "复制邀请后显示这么久；邀请里写了时间的，开会前会再次显示。",
+  "Join": "入会",
+  "Join {time}": "入会 {time}",
+  "could not open the meeting: {reason}": "无法打开会议：{reason}"
+}

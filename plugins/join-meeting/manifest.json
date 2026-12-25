@@ -1,0 +1,31 @@
+{
+  "id": "join-meeting",
+  "name": "Join Meeting",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "author": "shinyypig",
+  "homepage": "https://github.com/shinyypig/sunmao-plugin-join-meeting",
+  "description": "Copy an invitation to a Tencent Meeting, Feishu or Zoom meeting, and join it with one click in the menu bar.",
+  "icon": "video",
+  "permissions": ["clipboard", "apps", "ui"],
+  "hosts": [
+    "meeting.tencent.com",
+    "voovmeeting.com",
+    "vc.feishu.cn",
+    "vc.larksuite.com",
+    "zoom.us",
+    "*.zoom.us"
+  ],
+  "settings": [
+    {
+      "key": "minutes",
+      "type": "number",
+      "title": "Show the button for (minutes)",
+      "description": "After you copy an invitation, and again before the meeting starts if the invitation says when.",
+      "default": 15,
+      "min": 1,
+      "max": 120,
+      "step": 1
+    }
+  ]
+}
