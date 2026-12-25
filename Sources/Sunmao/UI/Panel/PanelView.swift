@@ -95,6 +95,7 @@ struct PanelView: View {
 
     private var footer: some View {
         HStack {
+            Spacer()
             Button(action: actions.showSettings) {
                 Image(systemName: "gearshape")
                     .font(.system(size: 13))
@@ -105,7 +106,6 @@ struct PanelView: View {
             .buttonStyle(.plain)
             .help("Settings…")
             .accessibilityLabel("Settings")
-            Spacer()
         }
         .padding(.horizontal, Layout.padding - 4)
         .padding(.top, 2)

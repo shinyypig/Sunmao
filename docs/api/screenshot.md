@@ -15,6 +15,30 @@ Rejections any function can produce:
 - `could not start screencapture: ...`
 - `the captured image could not be read`
 
+## select({shadow = false}) -> Promise<image | null>
+
+Sunmao's own selection, the way screenshot tools usually work: the screen
+dims and the window under the pointer lights up, with its size shown.
+
+- A click captures that window: all of it, also where other windows cover
+  it, without the desktop behind its rounded corners.
+- A drag captures the dragged rectangle instead.
+- Escape or a right click cancels, and the promise resolves with `null`.
+
+`shadow`: boolean. Whether a captured window keeps its shadow. Rectangles
+never have one.
+
+```js
+const image = await sunmao.screenshot.select();
+if (image) sunmao.clipboard.writeImage(image);
+```
+
+Prefer this over `selectRegion` and `selectWindow` unless the plugin needs
+exactly one of the two.
+
+Throws `options must be an object, like {shadow: true}` or
+`shadow must be true or false`. Rejects like `selectRegion`.
+
 ## selectRegion() -> Promise<image | null>
 
 The user drags a rectangle. Resolves with `null` if they press Esc.
