@@ -173,15 +173,45 @@ private final class ClipboardWatcher {
 
     private var subscribers: [UUID: Subscriber] = [:]
     private var timer: Timer?
+    private var observesScreens = false
+    private var areScreensAsleep = false
 
     func add(_ id: UUID, owner: UUID, notify: @escaping ([String]) -> Void) {
         subscribers[id] = Subscriber(owner: owner, seen: NSPasteboard.general.changeCount, notify: notify)
-        guard timer == nil else { return }
-        let timer = Timer(timeInterval: 0.5, repeats: true) { [weak self] _ in self?.poll() }
-        timer.tolerance = 0.1
+        observeScreens()
+        if timer == nil, !areScreensAsleep { schedule() }
+    }
+
+    /// Looks twice a second while the user is there, and less often after a
+    /// minute without any input: what nobody does cannot be a copy.
+    private func schedule() {
+        let idle = CGEventSource.secondsSinceLastEventType(
+            .combinedSessionState, eventType: CGEventType(rawValue: ~0)!)
+        let timer = Timer(timeInterval: idle > 60 ? 2 : 0.5, repeats: false) { [weak self] _ in
+            guard let self else { return }
+            poll()
+            if !subscribers.isEmpty, !areScreensAsleep { schedule() }
+        }
+        // Lets the system put this together with other work.
+        timer.tolerance = timer.timeInterval / 4
         // Common modes, so that an open menu does not hold it up.
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
+    }
+
+    private func observeScreens() {
+        guard !observesScreens else { return }
+        observesScreens = true
+        let center = NSWorkspace.shared.notificationCenter
+        center.addObserver(forName: NSWorkspace.screensDidSleepNotification, object: nil, queue: .main) { [self] _ in
+            areScreensAsleep = true
+            timer?.invalidate()
+            timer = nil
+        }
+        center.addObserver(forName: NSWorkspace.screensDidWakeNotification, object: nil, queue: .main) { [self] _ in
+            areScreensAsleep = false
+            if timer == nil, !subscribers.isEmpty { schedule() }
+        }
     }
 
     func remove(_ id: UUID) {

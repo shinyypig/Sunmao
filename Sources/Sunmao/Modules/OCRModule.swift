@@ -23,7 +23,9 @@ final class OCRModule: HostModule {
             let languages = try OCRModule.languages(in: arguments.value(at: 1))
             return self.context.makePromise(in: JSContext.current()) { settle in
                 DispatchQueue.global(qos: .userInitiated).async {
-                    settle(Result { try TextRecognizer.recognize(stored.image, languages: languages) })
+                    settle(Result {
+                        try TextRecognitionProcess.recognize(stored.image, scale: stored.scale, languages: languages)
+                    })
                 }
             }
         }
@@ -41,6 +43,66 @@ final class OCRModule: HostModule {
             throw PluginError("languages must be a non-empty array of language tags, like [\"zh-Hans\", \"en-US\"]")
         }
         return languages
+    }
+}
+
+/// Runs the recognition in a second, short-lived copy of Sunmao. Vision keeps
+/// its models, well over 100 MB, for as long as the process lives that used
+/// them, and offers no way to let go of them.
+enum TextRecognitionProcess {
+    static let argument = "--recognize-text"
+    /// The very first time on a Mac, the system prepares the models.
+    private static let timeout: TimeInterval = 120
+
+    static func recognize(_ image: CGImage, scale: CGFloat, languages: [String]?) throws -> [String: Any] {
+        guard let executable = Bundle.main.executableURL,
+              let data = ImageFile.encode(image, scale: scale, as: .png)
+        else { throw PluginError("text recognition failed: could not prepare the image") }
+
+        let process = Process(), input = Pipe(), output = Pipe()
+        process.executableURL = executable
+        process.arguments = [argument] + (languages ?? [])
+        process.standardInput = input
+        process.standardOutput = output
+        process.standardError = FileHandle.nullDevice
+        // Writing to a process that has died must be an error, not a signal
+        // that ends Sunmao.
+        _ = fcntl(input.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
+        do {
+            try process.run()
+        } catch {
+            throw PluginError("text recognition failed: \(error.localizedDescription)")
+        }
+        let limit = DispatchWorkItem { process.terminate() }
+        DispatchQueue.global().asyncAfter(deadline: .now() + timeout, execute: limit)
+        defer { limit.cancel() }
+
+        try? input.fileHandleForWriting.write(contentsOf: data)
+        try? input.fileHandleForWriting.close()
+        let answer = (try? output.fileHandleForReading.readToEnd()) ?? Data()
+        process.waitUntilExit()
+
+        guard let result = try? JSONSerialization.jsonObject(with: answer) as? [String: Any] else {
+            throw PluginError("text recognition failed: it ended without a result")
+        }
+        if let message = result["error"] as? String { throw PluginError(message) }
+        return result
+    }
+
+    /// The other side: image on standard input, JSON on standard output.
+    static func main(languages: [String]) -> Never {
+        let data = FileHandle.standardInput.readDataToEndOfFile()
+        var result: [String: Any]
+        do {
+            guard let (image, _) = ImageFile.decode(data) else {
+                throw PluginError("text recognition failed: the image could not be read")
+            }
+            result = try TextRecognizer.recognize(image, languages: languages.isEmpty ? nil : languages)
+        } catch {
+            result = ["error": error.localizedDescription]
+        }
+        FileHandle.standardOutput.write((try? JSONSerialization.data(withJSONObject: result)) ?? Data())
+        exit(0)
     }
 }
 

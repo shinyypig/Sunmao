@@ -335,6 +335,8 @@ private final class TouchMonitor {
     private var deviceIDs: [UInt64] = []
     private var timer: DispatchSourceTimer?
     private var observesWake = false
+    /// Kept once made: it costs nothing while nothing happens.
+    private var devicePort: IONotificationPortRef?
     private var reportedStartFailure = false
 
     // MARK: Subscribing, from any thread
@@ -367,10 +369,11 @@ private final class TouchMonitor {
         lock.unlock()
 
         if wanted, timer == nil {
-            // Trackpads come and go with Bluetooth. Listing them takes well
-            // under a millisecond, so polling is cheap enough.
+            // Trackpads come and go with Bluetooth, which the system tells.
+            // The timer is only for a device that stops without leaving.
+            observeDevices()
             let timer = DispatchSource.makeTimerSource(queue: queue)
-            timer.schedule(deadline: .now(), repeating: 10, leeway: .seconds(5))
+            timer.schedule(deadline: .now(), repeating: 300, leeway: .seconds(60))
             timer.setEventHandler { [unowned self] in self.rescan() }
             timer.resume()
             self.timer = timer
@@ -379,6 +382,32 @@ private final class TouchMonitor {
             timer.cancel()
             self.timer = nil
             stopDevices()
+        }
+    }
+
+    private func observeDevices() {
+        guard devicePort == nil, let port = IONotificationPortCreate(kIOMainPortDefault) else { return }
+        devicePort = port
+        IONotificationPortSetDispatchQueue(port, queue)
+        for event in [kIOFirstMatchNotification, kIOTerminatedNotification] {
+            var iterator: io_iterator_t = 0
+            let status = IOServiceAddMatchingNotification(
+                port, event, IOServiceMatching("AppleMultitouchDevice"),
+                { _, iterator in TouchMonitor.shared.devicesChanged(iterator) }, nil, &iterator)
+            // Going through what is there already arms the notification.
+            if status == KERN_SUCCESS { Self.drain(iterator) }
+        }
+    }
+
+    private static func drain(_ iterator: io_iterator_t) {
+        while case let service = IOIteratorNext(iterator), service != 0 { IOObjectRelease(service) }
+    }
+
+    private func devicesChanged(_ iterator: io_iterator_t) {
+        Self.drain(iterator)
+        // A new device needs a moment before it can be used.
+        queue.asyncAfter(deadline: .now() + 1) {
+            if self.timer != nil { self.rescan() }
         }
     }
 

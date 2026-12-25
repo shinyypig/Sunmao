@@ -20,7 +20,7 @@ final class PluginRuntime {
 
     /// Loads and runs the plugin's entry script. `completion` is called on
     /// the main queue with an error message, or nil on success. It is never
-    /// called if the script does not return; see `isUnresponsive`.
+    /// called if the script does not return; see `PluginContext.responsivenessChanged`.
     func start(completion: @escaping (String?) -> Void) {
         context.perform { [self] in
             booting = true
@@ -46,12 +46,6 @@ final class PluginRuntime {
             js = nil
             completion?()
         }
-    }
-
-    /// True while a single piece of the plugin's JavaScript has been running
-    /// for longer than `threshold` seconds.
-    func isUnresponsive(threshold: TimeInterval = 3) -> Bool {
-        (context.busyDuration ?? 0) > threshold
     }
 
     // MARK: Boot

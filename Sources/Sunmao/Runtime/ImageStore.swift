@@ -22,6 +22,8 @@ final class ImageStore {
     /// Oldest images are dropped beyond this many, so a plugin that never
     /// releases anything cannot grow without bound.
     static let capacity = 32
+    /// The same in bytes: one picture of a large screen takes 80 MB.
+    static let maxBytes = 300_000_000
 
     private let lock = NSLock()
     private var images: [String: Stored] = [:]
@@ -35,7 +37,8 @@ final class ImageStore {
         nextID += 1
         images[id] = Stored(image: image, scale: scale)
         order.append(id)
-        while order.count > ImageStore.capacity {
+        func bytes() -> Int { images.values.reduce(0) { $0 + $1.image.bytesPerRow * $1.image.height } }
+        while order.count > 1, order.count > ImageStore.capacity || bytes() > ImageStore.maxBytes {
             images.removeValue(forKey: order.removeFirst())
         }
         return [

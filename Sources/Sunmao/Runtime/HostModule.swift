@@ -66,6 +66,12 @@ final class PluginContext {
     private let lock = NSLock()
     private var alive = true
     private var busySince: Date?
+    private var isCheckScheduled = false
+    private var isReportedStuck = false
+    /// Called from any thread with false when the plugin's JavaScript has been
+    /// running for `unresponsiveAfter` seconds, and with true when it returns
+    /// after all. Set before the plugin starts.
+    var responsivenessChanged: ((Bool) -> Void)?
 
     init(manifest: PluginManifest, directory: URL) {
         self.manifest = manifest
@@ -207,9 +213,40 @@ final class PluginContext {
         return true
     }
 
+    static let unresponsiveAfter: TimeInterval = 3
+
+    /// Schedules a look at the plugin only while it does something: an idle
+    /// plugin must not wake the processor.
     private func setBusy(_ date: Date?) {
-        lock.lock(); defer { lock.unlock() }
+        lock.lock()
         busySince = date
+        let schedules = date != nil && !isCheckScheduled
+        if schedules { isCheckScheduled = true }
+        let recovered = date == nil && isReportedStuck
+        if recovered { isReportedStuck = false }
+        lock.unlock()
+
+        if schedules { check(after: Self.unresponsiveAfter) }
+        if recovered { responsivenessChanged?(true) }
+    }
+
+    private func check(after delay: TimeInterval) {
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + delay + 0.1) { [weak self] in
+            guard let self else { return }
+            lock.lock()
+            let elapsed = alive ? busySince.map { Date().timeIntervalSince($0) } : nil
+            let isStuck = (elapsed ?? 0) >= Self.unresponsiveAfter
+            if isStuck { isReportedStuck = true }
+            isCheckScheduled = elapsed != nil && !isStuck
+            lock.unlock()
+
+            if isStuck {
+                responsivenessChanged?(false)
+            } else if let elapsed {
+                // Busy with something newer.
+                check(after: Self.unresponsiveAfter - elapsed)
+            }
+        }
     }
 }
 

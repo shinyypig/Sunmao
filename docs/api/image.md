@@ -64,7 +64,7 @@ Throws `image must be an image handle`.
 
 ## Limits
 
-- A plugin keeps at most 32 images. Beyond that the oldest is dropped, as if
+- A plugin keeps at most 32 images, and about 300 MB of them. Beyond that the oldest is dropped, as if
   released. Release images when done with them.
 - Handles are valid only in the plugin that got them and only until it
   reloads. Storing one in `sunmao.storage` is useless; save the image instead.

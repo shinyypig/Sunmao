@@ -43,7 +43,6 @@ final class PluginManager {
     @ObservationIgnored private var runtimes: [String: PluginRuntime] = [:]
     @ObservationIgnored private var watcher: FileWatcher?
     @ObservationIgnored private var watchedPaths: [String] = []
-    @ObservationIgnored private var watchdog: Timer?
 
     private static let enabledKey = "enabledPlugins"
 
@@ -56,9 +55,6 @@ final class PluginManager {
         Paths.ensureDirectories()
         LogStore.shared.log("host", .info, "Sunmao started, plugins folder: \(Paths.plugins.path)")
         rescan()
-        watchdog = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.checkResponsiveness() }
-        }
     }
 
     /// While paused no plugin is loaded. Which plugins are enabled is kept,
@@ -353,6 +349,12 @@ final class PluginManager {
         )
         LogStore.shared.log(id, .info, "loading \(manifest.name) \(manifest.version)")
 
+        runtime.context.responsivenessChanged = { [weak self, weak runtime] isResponsive in
+            DispatchQueue.main.async {
+                guard let self, let runtime, self.runtimes[id] === runtime else { return }
+                self.responsivenessChanged(id, isResponsive)
+            }
+        }
         runtime.start { [weak self, weak runtime] error in
             MainActor.assumeIsolated {
                 guard let self, let runtime, self.runtimes[id] === runtime else { return }
@@ -375,18 +377,15 @@ final class PluginManager {
         records[index].state = state
     }
 
-    private func checkResponsiveness() {
-        for (id, runtime) in runtimes {
-            guard let record = records.first(where: { $0.id == id }) else { continue }
-            if runtime.isUnresponsive() {
-                if record.state != .unresponsive {
-                    LogStore.shared.log(id, .error, "plugin is not responding: its JavaScript has been running for over 3 seconds")
-                    setState(id, .unresponsive)
-                }
-            } else if record.state == .unresponsive {
-                LogStore.shared.log(id, .info, "plugin is responding again")
-                setState(id, .running)
-            }
+    private func responsivenessChanged(_ id: String, _ isResponsive: Bool) {
+        if isResponsive {
+            guard records.first(where: { $0.id == id })?.state == .unresponsive else { return }
+            LogStore.shared.log(id, .info, "plugin is responding again")
+            setState(id, .running)
+        } else {
+            LogStore.shared.log(
+                id, .error, "plugin is not responding: its JavaScript has been running for over 3 seconds")
+            setState(id, .unresponsive)
         }
     }
 }

@@ -81,20 +81,26 @@ private struct PermissionRow: View {
 
 @MainActor
 final class PermissionsWindowController {
-    private let window: NSWindow
+    private let model: PermissionsModel
+    private var window: NSWindow?
 
     init(model: PermissionsModel) {
-        let hosting = NSHostingController(rootView: PermissionsView(model: model))
-        window = NSWindow(contentViewController: hosting)
-        window.title = "Sunmao"
-        window.styleMask = [.titled, .closable]
-        window.isReleasedWhenClosed = false
+        self.model = model
     }
 
     func show() {
-        if !window.isVisible {
-            window.center()
-        }
+        let window = window ?? makeWindow()
+        self.window = window
         window.present()
+    }
+
+    private func makeWindow() -> NSWindow {
+        let window = NSWindow(contentViewController: NSHostingController(rootView: PermissionsView(model: model)))
+        window.title = "Sunmao"
+        window.styleMask = [.titled, .closable]
+        window.isReleasedWhenClosed = false
+        window.center()
+        window.whenClosed { [weak self] in self?.window = nil }
+        return window
     }
 }

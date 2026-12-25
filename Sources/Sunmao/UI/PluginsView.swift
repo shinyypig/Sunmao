@@ -219,6 +219,7 @@ final class PluginsWindowController {
         window.center()
         // Restores the last frame, if there is one.
         window.setFrameAutosaveName("Plugins")
+        window.whenClosed { [weak self] in self?.window = nil }
         return window
     }
 }

@@ -275,8 +275,10 @@ private struct ShelfCard: View {
 }
 
 @MainActor
-private enum AppIcons {
+enum AppIcons {
     private static var cache: [String: NSImage] = [:]
+
+    static func forget() { cache.removeAll() }
 
     static func icon(for bundleId: String?) -> NSImage? {
         guard let bundleId else { return nil }

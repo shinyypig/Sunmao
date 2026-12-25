@@ -168,6 +168,7 @@ final class ShelfPanel: NSObject, NSWindowDelegate {
         if Self.current === self { Self.current = nil }
         setPreviewing(false)
         panel.orderOut(nil)
+        AppIcons.forget()
         // Normally Sunmao never became active. If it did, step back.
         if returnsFocus, NSApp.isActive, let previousApp, previousApp != .current, !previousApp.isTerminated {
             NSApp.yieldActivation(to: previousApp)

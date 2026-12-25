@@ -118,8 +118,8 @@ gesture: 3 finger(s), 820 ms, moved 2.1 mm, 95 frames: not a tap (longer than 70
   "Tap with Three Fingers" (System Settings > Trackpad) and with three-finger
   drag (System Settings > Accessibility > Pointer Control > Trackpad Options).
   Tell the user to turn these off.
-- A trackpad connected while Sunmao is running is picked up within about 15
-  seconds.
+- A trackpad connected while Sunmao is running is picked up within a second
+  or two.
 - Without a trackpad, subscribing succeeds and the callback is never called.
 - Magic Mouse surfaces may also report gestures.
 - Only taps and swipes are available: no pinches or raw touches.
