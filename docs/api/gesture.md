@@ -32,8 +32,8 @@ Throws:
 
 ## What counts as a tap
 
-All fingers land within 0.1 s of each other, move less than 4 mm, and are off
-the trackpad within 0.25 s. The trackpad must be empty before and after.
+All fingers land within 0.15 s of each other, move less than 8 mm, and are off
+the trackpad within 0.7 s. The trackpad must be empty before and after.
 Scrolls, swipes, pinches, long presses and anything done while a palm or
 another finger rests on the trackpad are ignored, and so is pressing the
 trackpad until it clicks.

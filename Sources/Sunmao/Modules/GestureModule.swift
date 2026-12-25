@@ -99,12 +99,15 @@ struct TapRecognizer {
         var duration: Double
     }
 
+    // Measured on real taps: a relaxed three-finger tap lasts 200 to 550 ms
+    // and a fingertip rolls by up to about 5 mm. Deliberate swipes travel
+    // several centimetres, so there is room to be generous.
+
     /// The longest time between the first and the last finger landing.
-    static let landingWindow = 0.1
-    static let maxDuration = 0.25
-    /// Millimetres from where a finger landed. A fingertip rolls by a
-    /// millimetre or two when tapping; swipes cover much more.
-    static let maxMovement = 4.0
+    static let landingWindow = 0.15
+    static let maxDuration = 0.7
+    /// Millimetres from where a finger landed.
+    static let maxMovement = 8.0
 
     private struct Sequence {
         let start: Double
@@ -112,27 +115,48 @@ struct TapRecognizer {
         /// Fingers that have left. None may come back, nor a new one land.
         var lifted: Set<Int32> = []
         var isTap = true
+        /// Why this stopped being a tap, for diagnostics.
+        var rejection: String?
+        var frames = 0
+
+        mutating func reject(_ reason: String) {
+            isTap = false
+            if rejection == nil { rejection = reason }
+        }
     }
 
     private var sequence: Sequence?
 
+    /// A one-line account of the touch sequence that just ended, set on the
+    /// frame that ends it. Only for diagnostics.
+    private(set) var lastSequence: String?
+
     /// Feed every frame in order. Returns a tap on the frame that ends it.
     mutating func process(_ frame: TouchFrame) -> Tap? {
+        lastSequence = nil
         guard !frame.contacts.isEmpty else {
             defer { sequence = nil }
-            guard let sequence, sequence.isTap else { return nil }
+            guard var sequence else { return nil }
             let duration = frame.timestamp - sequence.start
-            guard (0...Self.maxDuration).contains(duration) else { return nil }
+            if sequence.isTap, !(0...Self.maxDuration).contains(duration) {
+                sequence.reject("lasted too long")
+            }
+            lastSequence = String(
+                format: "%d finger(s), %.0f ms, %d frames: %@",
+                sequence.landings.count, duration * 1000, sequence.frames,
+                sequence.isTap ? "tap" : "not a tap (\(sequence.rejection ?? "unknown"))")
+            guard sequence.isTap else { return nil }
             return Tap(fingers: sequence.landings.count, duration: duration)
         }
 
         var current = sequence ?? Sequence(start: frame.timestamp)
         defer { sequence = current }
+        current.frames += 1
         guard current.isTap else { return nil }
 
         let elapsed = frame.timestamp - current.start
         guard (0...Self.maxDuration).contains(elapsed) else {
-            current.isTap = false
+            current.reject("held longer than \(Int(Self.maxDuration * 1000)) ms")
             return nil
         }
 
@@ -141,12 +165,18 @@ struct TapRecognizer {
 
         for contact in frame.contacts {
             if let landing = current.landings[contact.id] {
-                if hypot(contact.x - landing.x, contact.y - landing.y) > Self.maxMovement
-                    || current.lifted.contains(contact.id) {
-                    current.isTap = false
+                let moved = hypot(contact.x - landing.x, contact.y - landing.y)
+                if moved > Self.maxMovement {
+                    current.reject(String(format: "a finger moved %.1f mm", moved))
+                } else if current.lifted.contains(contact.id) {
+                    current.reject("a finger came back")
                 }
             } else {
-                if !current.lifted.isEmpty || elapsed > Self.landingWindow { current.isTap = false }
+                if !current.lifted.isEmpty {
+                    current.reject("a finger landed after another lifted")
+                } else if elapsed > Self.landingWindow {
+                    current.reject(String(format: "a finger landed %.0f ms after the first", elapsed * 1000))
+                }
                 current.landings[contact.id] = contact
             }
         }
@@ -276,6 +306,8 @@ private final class TouchMonitor {
 
             _ = api.registerFrameCallback(device, contactFrameCallback)
             let status = api.start(device, 0)
+            LogStore.shared.log(
+                "host", .info, "gesture: watching a trackpad, \(width / 100) x \(height / 100) mm, start status \(status)")
             if status != 0, !reportedStartFailure {
                 reportedStartFailure = true
                 LogStore.shared.log("host", .error, "could not read a trackpad for gestures (error \(status))")
@@ -325,11 +357,23 @@ private final class TouchMonitor {
             }
         }
         let tap = trackpad.recognizer.process(frame)
+        let account = trackpad.recognizer.lastSequence
         trackpads[device] = trackpad
         let matching = tap.map { tap in subscribers.filter { $0.value.fingers == tap.fingers } } ?? [:]
         lock.unlock()
 
-        guard let tap, !matching.isEmpty, !Self.wasClick(tap) else { return }
+        // `defaults write <bundle id> gestureDebug -bool true` logs every
+        // touch sequence, to see why a tap was or was not recognized.
+        let debug = UserDefaults.standard.bool(forKey: "gestureDebug")
+        if debug, let account {
+            LogStore.shared.log("host", .debug, "gesture: " + account)
+        }
+
+        guard let tap, !matching.isEmpty else { return }
+        if Self.wasClick(tap) {
+            if debug { LogStore.shared.log("host", .debug, "gesture: ignored, the trackpad was pressed") }
+            return
+        }
         let point = CGEvent(source: nil)?.location ?? .zero
         for (id, subscriber) in matching { subscriber.handler(id, point) }
     }
