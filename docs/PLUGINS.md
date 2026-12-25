@@ -1,0 +1,120 @@
+# Writing a Sunmao plugin
+
+This page is written for whoever writes the plugin, which is usually an AI
+agent working from a one-sentence request. Read this page, then the pages
+under [api/](api/) for the namespaces you need.
+
+## What a plugin is
+
+A folder with two files:
+
+```
+my-plugin/
+  manifest.json
+  main.js
+```
+
+`manifest.json`:
+
+```json
+{
+  "id": "my-plugin",
+  "name": "My Plugin",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "description": "One sentence on what it does.",
+  "permissions": ["hotkey", "ui"],
+  "hosts": ["api.example.com"]
+}
+```
+
+| Field | Required | Meaning |
+| --- | --- | --- |
+| `id` | yes | Unique and stable. Lowercase letters, digits, `-` and `.`. |
+| `name` | yes | Shown to the user. |
+| `version` | yes | Any string; semantic versions are customary. |
+| `apiVersion` | yes | `1`. |
+| `description` | no | Shown when the user reviews the plugin. |
+| `main` | no | Entry script inside the folder. Defaults to `main.js`. |
+| `permissions` | no | The namespaces the plugin uses, from the table below. |
+| `hosts` | no | Host names `sunmao.http` may contact: exact, or `*.example.com`. |
+
+Ask for the permissions the plugin needs and no others. The user reads the
+list before enabling the plugin, and a plugin that later asks for more is
+disabled until the user approves it again.
+
+## Where it runs
+
+`main.js` runs once when the plugin is loaded, in JavaScriptCore: modern
+JavaScript, but not a browser and not Node. There is no `window`,
+`document`, `fetch`, `require`, `import`, file system or process access.
+What exists:
+
+- the language itself, including `Promise`, `async`/`await`, `JSON`, `Intl`
+- `console.log/info/warn/error/debug`
+- `setTimeout`, `setInterval`, `clearTimeout`, `clearInterval`
+- `sunmao`, the host API
+
+Register what the plugin reacts to (hot keys, gestures, timers, clipboard
+changes) at the top level of `main.js` and return. The plugin stays loaded
+and its callbacks are called later. Keep every callback short: JavaScript
+that runs for more than 10 seconds without returning is interrupted.
+
+State in variables is lost when the plugin reloads. Use `sunmao.storage`
+for anything that should survive.
+
+## The host API
+
+| Namespace | Permission | What it does | macOS permission |
+| --- | --- | --- | --- |
+| `sunmao.plugin` | none | `{id, name, version}` of this plugin | |
+| [`sunmao.storage`](../Sources/Sunmao/Modules/StorageModule.swift) | none | Persistent key-value store: `get`, `set`, `remove`, `keys` | |
+| [`sunmao.image`](api/image.md) | none | Save and release image handles | |
+| [`sunmao.gesture`](api/gesture.md) | `gesture` | Trackpad taps with N fingers | |
+| [`sunmao.hotkey`](api/hotkey.md) | `hotkey` | Global keyboard shortcuts | |
+| [`sunmao.input`](api/input.md) | `input` | Synthesize mouse and keyboard input | Accessibility |
+| [`sunmao.screenshot`](api/screenshot.md) | `screenshot` | Capture a region, window or display | Screen Recording |
+| [`sunmao.ocr`](api/ocr.md) | `ocr` | Recognize text in an image | |
+| [`sunmao.clipboard`](api/clipboard.md) | `clipboard` | Read, write and watch the clipboard | |
+| [`sunmao.window`](api/window.md) | `window` | Find, move, resize and focus windows | Accessibility |
+| [`sunmao.ui`](api/ui.md) | `ui` | HUD, picker, pinned images, menu bar items | |
+| [`sunmao.http`](api/http.md) | `http` | HTTPS requests to the declared hosts | |
+| [`sunmao.notify`](api/notify.md) | `notify` | User notifications | Notifications |
+
+Conventions that hold everywhere:
+
+- A function that finishes later returns a Promise.
+- A function that registers something returns a function that undoes it.
+  Everything is undone automatically when the plugin unloads.
+- Options are one trailing object with named fields.
+- Coordinates are in points, origin at the top left of the main display,
+  y pointing down. Frames are `{x, y, width, height}`.
+- Images are handles, `{type: "image", id, width, height, scale}`, passed
+  between namespaces. They are valid until the plugin reloads.
+- Errors say what was wrong and, where possible, how to fix it. Using a
+  namespace the manifest does not list throws an error naming the
+  permission to add.
+
+## Developing
+
+1. Put the folder, or a symlink to it, in
+   `~/Library/Application Support/Sunmao/Plugins/`.
+2. Enable it in Sunmao's Plugins window. New plugins start disabled.
+3. Edit and save. The plugin reloads within a second.
+4. Read `~/Library/Logs/Sunmao/<id>.log`. Everything from `console`, every
+   uncaught error with its line number, and every unhandled promise
+   rejection goes there.
+
+Check the log after every change. A plugin that fails to load shows an
+error state in the Plugins window and the reason in the log.
+
+## Examples
+
+Each of these is a complete plugin in a few dozen lines:
+
+- [`hello`](../plugins/hello): the minimum.
+- [`middle-click`](../plugins/middle-click): gesture and input.
+- [`screenshot`](../plugins/screenshot): hot keys, screenshot, clipboard, OCR, pin.
+- [`clipboard-history`](../plugins/clipboard-history): clipboard, storage, picker, paste.
+- [`window-snap`](../plugins/window-snap): hot keys and windows.
+- [`menubar-weather`](../plugins/menubar-weather): http, timers, menu bar item.

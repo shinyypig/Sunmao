@@ -8,9 +8,24 @@ click, and so on.
 The name comes from 榫卯 (mortise and tenon): the host is the mortise,
 plugins are tenons, and they fit together without nails.
 
-> Status: early skeleton. The host launches, shows a menu bar item and
-> guides you through granting permissions. The plugin runtime is not there
-> yet.
+> Status: early and largely untested on real hardware. The host, the plugin
+> runtime and the first set of host modules exist; expect rough edges.
+
+## What it does
+
+- Finds plugins in `~/Library/Application Support/Sunmao/Plugins`, shows
+  what each one asks for, and runs the ones you enable.
+- Reloads a plugin when its files change, and logs everything it prints or
+  throws to `~/Library/Logs/Sunmao/`.
+- Keeps a misbehaving plugin from stalling the Mac: each plugin runs on its
+  own queue and a script that does not return is interrupted.
+- Gives plugins a small API: trackpad gestures, hot keys, synthesized
+  input, screenshots, OCR, clipboard, windows, HTTP to declared hosts,
+  notifications, and a few interface building blocks.
+
+To write a plugin, or to have an AI write one, start at
+[docs/PLUGINS.md](docs/PLUGINS.md). Example plugins are in
+[plugins/](plugins/).
 
 ## Design
 
@@ -19,6 +34,8 @@ plugins are tenons, and they fit together without nails.
 - Plugins are JavaScript running in the system's JavaScriptCore. They have
   no access to the system except through the host API, and each plugin
   declares the permissions it needs in a manifest.
+- Reading raw trackpad touches uses Apple's private MultitouchSupport
+  framework, loaded at run time. It can break with a macOS update.
 - Distributed outside the Mac App Store, because the sandbox rules out
   most of what the host does.
 
