@@ -24,6 +24,7 @@ VERSION="$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" build/
 DMG="Sunmao-$VERSION.dmg"
 STAGE="$(mktemp -d)"
 trap 'rm -rf "$STAGE"' EXIT
+chmod 755 "$STAGE"
 ditto build/Sunmao.app "$STAGE/Sunmao.app"
 ln -s /Applications "$STAGE/Applications"
 
