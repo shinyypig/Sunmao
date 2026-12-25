@@ -1,38 +1,37 @@
 import Foundation
 import Observation
 
-/// What the panel shows besides the plugins themselves. Made anew each time
-/// the panel opens.
+/// Launch at Login as the settings show it: what macOS reports, and why a
+/// change did not work.
 @MainActor
 @Observable
-final class PanelModel {
-    private(set) var launchesAtLogin: Bool
+final class LoginItemModel {
+    private(set) var isEnabled = LoginItem.isEnabled
     /// Why Launch at Login could not be changed.
-    private(set) var loginMessage: String?
+    private(set) var message: String?
 
-    init(launchesAtLogin: Bool, loginMessage: String? = nil) {
-        self.launchesAtLogin = launchesAtLogin
-        self.loginMessage = loginMessage
+    /// The user can change this in System Settings at any time.
+    func refresh() {
+        isEnabled = LoginItem.isEnabled
     }
 
-    func setLaunchesAtLogin(_ enabled: Bool) {
+    func setEnabled(_ enabled: Bool) {
         do {
             try LoginItem.setEnabled(enabled)
-            loginMessage = nil
+            message = nil
         } catch {
-            loginMessage = error.localizedDescription
+            message = error.localizedDescription
             LogStore.shared.log("host", .warn, "launch at login: \(error.localizedDescription)")
         }
         // What macOS made of it, not what was asked for.
-        launchesAtLogin = LoginItem.isEnabled
+        isEnabled = LoginItem.isEnabled
     }
 }
 
 /// What the panel can open. Each of these closes the panel first.
 struct PanelActions {
+    /// A plugin whose permissions have to be reviewed before it is enabled.
     var showPlugin: (_ id: String) -> Void
-    var showPlugins: () -> Void
-    var showPermissions: () -> Void
+    var showSettings: () -> Void
     var openPluginsFolder: () -> Void
-    var openLoginItems: () -> Void
 }

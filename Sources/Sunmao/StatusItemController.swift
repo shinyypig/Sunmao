@@ -90,14 +90,10 @@ final class StatusItemController: NSObject {
         permissions.refresh()
         let view = PanelView(
             plugins: plugins,
-            permissions: permissions,
-            model: PanelModel(launchesAtLogin: LoginItem.isEnabled),
             actions: PanelActions(
                 showPlugin: { [unowned self] id in closePanel(); showPlugin(id) },
-                showPlugins: { [unowned self] in openPlugins() },
-                showPermissions: { [unowned self] in openPermissions() },
-                openPluginsFolder: { [unowned self] in closePanel(); FileActions.openPluginsFolder() },
-                openLoginItems: { [unowned self] in closePanel(); LoginItem.openSystemSettings() }
+                showSettings: { [unowned self] in openPlugins() },
+                openPluginsFolder: { [unowned self] in closePanel(); FileActions.openPluginsFolder() }
             )
         )
         let hosting = NSHostingController(rootView: view)
@@ -110,8 +106,7 @@ final class StatusItemController: NSObject {
 
     private func showMenu(from button: NSStatusBarButton) {
         let menu = NSMenu()
-        menu.addItem(withTitle: "Plugins…", action: #selector(openPlugins), keyEquivalent: ",").target = self
-        menu.addItem(withTitle: "Permissions…", action: #selector(openPermissions), keyEquivalent: "").target = self
+        menu.addItem(withTitle: "Settings…", action: #selector(openPlugins), keyEquivalent: ",").target = self
         menu.addItem(.separator())
         menu.addItem(withTitle: "Quit Sunmao", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
 

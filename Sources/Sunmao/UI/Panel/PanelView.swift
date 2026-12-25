@@ -1,11 +1,9 @@
 import SwiftUI
 
-/// The panel under the menu bar icon: every plugin as a tile, and the few
-/// things that concern all of them.
+/// The panel under the menu bar icon: every plugin as a tile to switch on
+/// and off, and one way into the settings. Nothing else, on purpose.
 struct PanelView: View {
     let plugins: PluginManager
-    let permissions: PermissionsModel
-    let model: PanelModel
     let actions: PanelActions
 
     private enum Layout {
@@ -24,8 +22,6 @@ struct PanelView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            header
-            Divider()
             if plugins.records.isEmpty {
                 empty
             } else {
@@ -33,30 +29,8 @@ struct PanelView: View {
             }
             Divider()
             footer
-            if let message = model.loginMessage {
-                loginProblem(message)
-            }
         }
         .frame(width: Layout.width)
-    }
-
-    // MARK: Header
-
-    private var header: some View {
-        HStack {
-            Text("Sunmao")
-                .font(.headline)
-            Spacer()
-            Toggle("Pause All", isOn: Binding(
-                get: { plugins.isPaused },
-                set: { plugins.setPaused($0) }
-            ))
-            .toggleStyle(.switch)
-            .controlSize(.mini)
-            .help("Stops every plugin until you turn this off. Which ones are enabled is kept.")
-        }
-        .padding(.horizontal, Layout.padding)
-        .padding(.vertical, 10)
     }
 
     // MARK: Plugins
@@ -120,57 +94,12 @@ struct PanelView: View {
     // MARK: Footer
 
     private var footer: some View {
-        HStack(spacing: 4) {
-            FooterButton(title: "Plugins…", symbol: "macwindow", action: actions.showPlugins)
-            permissionsButton
-            FooterButton(title: "Open Plugins Folder", symbol: "folder", action: actions.openPluginsFolder)
-            FooterButton(title: "Reload Plugins", symbol: "arrow.clockwise") { plugins.reloadAll() }
+        HStack {
+            FooterButton(title: "Settings…", symbol: "gearshape", action: actions.showSettings)
             Spacer()
-            Toggle("Launch at Login", isOn: Binding(
-                get: { model.launchesAtLogin },
-                set: { model.setLaunchesAtLogin($0) }
-            ))
-            .toggleStyle(.checkbox)
-            .controlSize(.small)
-            Spacer()
-            FooterButton(title: "Quit Sunmao", symbol: "power") { NSApp.terminate(nil) }
         }
         .padding(.horizontal, Layout.padding - 6)
         .padding(.vertical, 8)
-    }
-
-    private var permissionsButton: some View {
-        let missing = permissions.missing.count
-        return FooterButton(
-            title: missing == 0 ? "Permissions…" : "Permissions… (\(missing) missing)",
-            symbol: "lock.shield",
-            action: actions.showPermissions
-        )
-        .overlay(alignment: .topTrailing) {
-            if missing > 0 {
-                Text("\(missing)")
-                    .font(.system(size: 9, weight: .bold))
-                    .foregroundStyle(.white)
-                    .frame(width: 13, height: 13)
-                    .background(.red, in: Circle())
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-            }
-        }
-    }
-
-    private func loginProblem(_ message: String) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Label(message, systemImage: "exclamationmark.triangle")
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            Button("Open Login Items Settings…", action: actions.openLoginItems)
-                .buttonStyle(.link)
-        }
-        .font(.callout)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, Layout.padding)
-        .padding(.bottom, 12)
     }
 }
 

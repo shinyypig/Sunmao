@@ -13,6 +13,7 @@ final class PluginsWindowModel {
         /// By folder, not id: it stays the same when the manifest breaks or
         /// changes, and is unique even when two folders claim the same id.
         case plugin(URL)
+        case general
         case hostLog
     }
 
@@ -20,12 +21,13 @@ final class PluginsWindowModel {
     var tab = PluginDetailView.Tab.overview
     let feed = LogFeed()
     let settings = PluginSettingsModel()
+    let login = LoginItemModel()
 
     /// Selects the first plugin when nothing is selected or the selected one
     /// is gone.
     func keepSelectionValid(_ folders: [URL]) {
         switch selection {
-        case .hostLog:
+        case .general, .hostLog:
             break
         case .plugin(let folder) where folders.contains(folder):
             break
@@ -39,6 +41,7 @@ struct PluginsView: View {
     typealias Selection = PluginsWindowModel.Selection
 
     let plugins: PluginManager
+    let permissions: PermissionsModel
     @Bindable var model: PluginsWindowModel
 
     var body: some View {
@@ -51,6 +54,8 @@ struct PluginsView: View {
                     }
                 }
                 Section("Sunmao") {
+                    Label("General", systemImage: "gearshape")
+                        .tag(Selection.general)
                     Label("Host Log", systemImage: "text.alignleft")
                         .tag(Selection.hostLog)
                 }
@@ -68,7 +73,9 @@ struct PluginsView: View {
 
     @ViewBuilder
     private var detail: some View {
-        if model.selection == .hostLog {
+        if model.selection == .general {
+            GeneralView(plugins: plugins, permissions: permissions, login: model.login)
+        } else if model.selection == .hostLog {
             LogView(source: "host", feed: model.feed)
         } else if let record = selectedRecord {
             PluginDetailView(
@@ -151,11 +158,13 @@ private struct NoPluginsView: View {
 @MainActor
 final class PluginsWindowController {
     private let plugins: PluginManager
+    private let permissions: PermissionsModel
     private let model = PluginsWindowModel()
     private var window: NSWindow?
 
-    init(plugins: PluginManager) {
+    init(plugins: PluginManager, permissions: PermissionsModel) {
         self.plugins = plugins
+        self.permissions = permissions
     }
 
     func show() {
@@ -179,11 +188,11 @@ final class PluginsWindowController {
     }
 
     private func makeWindow() -> NSWindow {
-        let hosting = NSHostingController(rootView: PluginsView(plugins: plugins, model: model))
+        let hosting = NSHostingController(rootView: PluginsView(plugins: plugins, permissions: permissions, model: model))
         // The user sizes this window, not its content.
         hosting.sizingOptions = []
         let window = NSWindow(contentViewController: hosting)
-        window.title = "Sunmao Plugins"
+        window.title = "Sunmao Settings"
         window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
         window.isReleasedWhenClosed = false
         window.contentMinSize = NSSize(width: 640, height: 400)

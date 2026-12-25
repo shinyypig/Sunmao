@@ -11,7 +11,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         let permissionsWindow = PermissionsWindowController(model: permissions)
         self.permissionsWindow = permissionsWindow
-        let pluginsWindow = PluginsWindowController(plugins: plugins)
+        let pluginsWindow = PluginsWindowController(plugins: plugins, permissions: permissions)
         self.pluginsWindow = pluginsWindow
 
         NSApp.mainMenu = MainMenu.make(target: self, showPlugins: #selector(showPlugins(_:)))
