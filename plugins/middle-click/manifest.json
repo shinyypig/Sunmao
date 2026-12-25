@@ -1,0 +1,8 @@
+{
+  "id": "middle-click",
+  "name": "Middle Click",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "description": "Three-finger tap on the trackpad as a middle click.",
+  "permissions": ["gesture", "input"]
+}

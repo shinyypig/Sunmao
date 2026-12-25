@@ -3,8 +3,11 @@
 enum ModuleRegistry {
     static let all: [HostModule.Type] = [
         ClipboardModule.self,
+        GestureModule.self,
+        HotkeyModule.self,
         HTTPModule.self,
         ImageModule.self,
+        InputModule.self,
         NotifyModule.self,
         OCRModule.self,
         ScreenshotModule.self,
