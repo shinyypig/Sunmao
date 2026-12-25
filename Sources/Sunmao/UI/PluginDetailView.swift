@@ -3,18 +3,41 @@ import SwiftUI
 /// Everything about one plugin: what it is, what it may do, how it is doing.
 struct PluginDetailView: View {
     enum Tab {
-        case overview, log
+        case settings, overview, log
+
+        /// The tab to open a plugin on: its settings, unless there are none
+        /// or something on the overview has to be seen first.
+        static func initial(hasSettings: Bool, needsReview: Bool, state: PluginRecord.State) -> Tab {
+            hasSettings && !needsReview && state.errorMessage == nil ? .settings : .overview
+        }
+
+        /// The tab to show while `self` is chosen. The choice itself is kept
+        /// for the next plugin that has settings.
+        func available(hasSettings: Bool) -> Tab {
+            self == .settings && !hasSettings ? .overview : self
+        }
     }
 
     let plugins: PluginManager
     let record: PluginRecord
     let isEnabled: Bool
+    let setEnabled: (Bool) -> Void
     let feed: LogFeed
+    let settingsModel: PluginSettingsModel
     @Binding var tab: Tab
+
+    private var settings: [SettingDefinition] { record.manifest?.settings ?? [] }
+    private var shownTab: Tab { tab.available(hasSettings: !settings.isEmpty) }
 
     var body: some View {
         VStack(spacing: 0) {
-            Picker("View", selection: $tab) {
+            header
+                .padding([.horizontal, .top], 20)
+
+            Picker("View", selection: Binding(get: { shownTab }, set: { tab = $0 })) {
+                if !settings.isEmpty {
+                    Text("Settings").tag(Tab.settings)
+                }
                 Text("Overview").tag(Tab.overview)
                 Text("Log").tag(Tab.log)
             }
@@ -23,7 +46,8 @@ struct PluginDetailView: View {
             .fixedSize()
             .padding(10)
 
-            switch tab {
+            switch shownTab {
+            case .settings: PluginSettingsView(pluginID: record.id, settings: settings, model: settingsModel)
             case .overview: overview
             case .log: LogView(source: record.id, feed: feed)
             }
@@ -33,11 +57,13 @@ struct PluginDetailView: View {
     private var overview: some View {
         Form {
             Section {
-                header
+                about
                 if let message = record.state.errorMessage {
                     problem(message)
                 } else if record.state == .unresponsive {
                     problem("Its JavaScript has been running for a while without returning.")
+                } else if record.state == .paused {
+                    paused
                 }
             }
 
@@ -56,32 +82,54 @@ struct PluginDetailView: View {
         .formStyle(.grouped)
     }
 
+    /// Above the tabs, so that it is clear whose settings or log this is.
     private var header: some View {
-        HStack(alignment: .top) {
-            VStack(alignment: .leading, spacing: 4) {
+        HStack(spacing: 12) {
+            Image(nsImage: pluginIconImage(for: record, size: 40))
+                .frame(width: 40, height: 40)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
                 Text(record.displayName)
                     .font(.title2.bold())
-                if let manifest = record.manifest {
-                    Text("Version \(manifest.version) · \(manifest.id)")
-                        .foregroundStyle(.secondary)
-                        .textSelection(.enabled)
-                    if let description = manifest.description, !description.isEmpty {
-                        Text(description)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
+                    .lineLimit(1)
                 PluginStateLabel(state: record.state)
                     .font(.callout)
             }
             Spacer(minLength: 12)
             Toggle("Enabled", isOn: Binding(
                 get: { isEnabled },
-                set: { plugins.setEnabled(record.id, $0) }
+                set: { setEnabled($0) }
             ))
             .toggleStyle(.switch)
             .labelsHidden()
             .disabled(record.manifest == nil)
             .help(record.manifest == nil ? "Fix manifest.json to enable this plugin" : "Enable or disable this plugin")
+        }
+    }
+
+    @ViewBuilder
+    private var about: some View {
+        if let manifest = record.manifest {
+            VStack(alignment: .leading, spacing: 4) {
+                if let description = manifest.description, !description.isEmpty {
+                    Text(description)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Text("Version \(manifest.version) · \(manifest.id)")
+                    .foregroundStyle(.secondary)
+                    .textSelection(.enabled)
+            }
+        }
+    }
+
+    private var paused: some View {
+        HStack {
+            Label("All plugins are paused. This one starts again when you resume them.",
+                  systemImage: record.state.symbolName)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 8)
+            Button("Resume All") { plugins.setPaused(false) }
         }
     }
 

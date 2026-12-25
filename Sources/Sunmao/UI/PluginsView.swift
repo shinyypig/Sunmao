@@ -19,6 +19,7 @@ final class PluginsWindowModel {
     var selection: Selection?
     var tab = PluginDetailView.Tab.overview
     let feed = LogFeed()
+    let settings = PluginSettingsModel()
 
     /// Selects the first plugin when nothing is selected or the selected one
     /// is gone.
@@ -71,7 +72,9 @@ struct PluginsView: View {
             LogView(source: "host", feed: model.feed)
         } else if let record = selectedRecord {
             PluginDetailView(
-                plugins: plugins, record: record, isEnabled: isEnabled(record), feed: model.feed, tab: $model.tab
+                plugins: plugins, record: record, isEnabled: isEnabled(record),
+                setEnabled: { setEnabled(record, $0) },
+                feed: model.feed, settingsModel: model.settings, tab: $model.tab
             )
         } else if plugins.records.isEmpty {
             NoPluginsView()
@@ -94,15 +97,18 @@ struct PluginsView: View {
         let isEnabled = isEnabled(record)
         return Binding(
             get: { isEnabled },
-            set: { enable in
-                if enable {
-                    // Put what was just allowed in front of the user.
-                    model.selection = .plugin(record.folder)
-                    model.tab = .overview
-                }
-                plugins.setEnabled(record.id, enable)
-            }
+            set: { setEnabled(record, $0) }
         )
+    }
+
+    private func setEnabled(_ record: PluginRecord, _ enable: Bool) {
+        // Asked first, because enabling approves everything.
+        if enable, plugins.needsReview(record.id) {
+            // Put what was just allowed in front of the user.
+            model.selection = .plugin(record.folder)
+            model.tab = .overview
+        }
+        plugins.setEnabled(record.id, enable)
     }
 }
 
@@ -145,6 +151,7 @@ private struct NoPluginsView: View {
 @MainActor
 final class PluginsWindowController {
     private let plugins: PluginManager
+    private let model = PluginsWindowModel()
     private var window: NSWindow?
 
     init(plugins: PluginManager) {
@@ -157,15 +164,22 @@ final class PluginsWindowController {
         window.present()
     }
 
-    /// Shows the window with one plugin selected, on its settings if it has
-    /// any.
+    /// Shows the window with one plugin selected, on its settings unless
+    /// there is something to review first. `id` is a `PluginRecord.id`.
     func show(selecting id: String) {
-        // TODO: select the plugin and its settings tab.
+        if let record = plugins.records.first(where: { $0.id == id }) {
+            model.selection = .plugin(record.folder)
+            model.tab = .initial(
+                hasSettings: !(record.manifest?.settings ?? []).isEmpty,
+                needsReview: plugins.needsReview(id),
+                state: record.state
+            )
+        }
         show()
     }
 
     private func makeWindow() -> NSWindow {
-        let hosting = NSHostingController(rootView: PluginsView(plugins: plugins, model: PluginsWindowModel()))
+        let hosting = NSHostingController(rootView: PluginsView(plugins: plugins, model: model))
         // The user sizes this window, not its content.
         hosting.sizingOptions = []
         let window = NSWindow(contentViewController: hosting)

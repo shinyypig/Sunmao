@@ -167,6 +167,12 @@ private final class HotkeyCenter {
             guard status == noErr, id.signature == HotkeyCenter.signature,
                   let entry = HotkeyCenter.shared.entries[id.id]
             else { return OSStatus(eventNotHandledErr) }
+            // HOOK for the shortcut recorder in the plugin settings: while it
+            // records, it gets the combo and the plugin does not.
+            if let capture = HotkeyCapture.handler {
+                capture(entry.combo)
+                return noErr
+            }
             entry.fire(id.id)
             return noErr
         }, 1, &type, nil, &handler)
