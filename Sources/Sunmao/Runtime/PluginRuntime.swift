@@ -39,6 +39,7 @@ final class PluginRuntime {
             timers.removeAll()
             for module in modules { module.teardown() }
             modules.removeAll()
+            context.images.removeAll()
             js = nil
         }
     }

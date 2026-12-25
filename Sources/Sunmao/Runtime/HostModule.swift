@@ -56,6 +56,8 @@ final class PluginContext {
     let dataDirectory: URL
     /// The plugin's serial queue. All of its JavaScript runs here.
     let queue: DispatchQueue
+    /// Images the plugin holds handles to. See `ImageStore`.
+    let images = ImageStore()
 
     private let lock = NSLock()
     private var alive = true
