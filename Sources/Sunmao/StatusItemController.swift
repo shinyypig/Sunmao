@@ -92,8 +92,7 @@ final class StatusItemController: NSObject {
             plugins: plugins,
             actions: PanelActions(
                 showPlugin: { [unowned self] id in closePanel(); showPlugin(id) },
-                showSettings: { [unowned self] in openPlugins() },
-                openPluginsFolder: { [unowned self] in closePanel(); FileActions.openPluginsFolder() }
+                showSettings: { [unowned self] in openPlugins() }
             )
         )
         let hosting = NSHostingController(rootView: view)

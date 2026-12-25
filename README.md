@@ -15,6 +15,8 @@ plugins are tenons, and they fit together without nails.
 
 - Finds plugins in `~/Library/Application Support/Sunmao/Plugins`, shows
   what each one asks for, and runs the ones you enable.
+- Installs plugins from a folder or a GitHub address, and removes them
+  together with their data.
 - Reloads a plugin when its files change, and logs everything it prints or
   throws to `~/Library/Logs/Sunmao/`.
 - Keeps a misbehaving plugin from stalling the Mac: each plugin runs on its

@@ -58,6 +58,18 @@ final class LogStore: @unchecked Sendable {
         }
     }
 
+    /// Deletes everything logged by a source, on disk too.
+    func forget(_ source: String) {
+        queue.async { [self] in
+            entries.removeAll { $0.source == source }
+            try? handles.removeValue(forKey: source)?.close()
+            try? FileManager.default.removeItem(at: LogStore.fileURL(for: source))
+            DispatchQueue.main.async {
+                NotificationCenter.default.post(name: LogStore.didChange, object: nil)
+            }
+        }
+    }
+
     static func fileURL(for source: String) -> URL {
         Paths.logs.appendingPathComponent("\(source).log")
     }

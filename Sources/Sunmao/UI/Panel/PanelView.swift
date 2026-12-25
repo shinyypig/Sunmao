@@ -84,9 +84,7 @@ struct PanelView: View {
         ContentUnavailableView {
             Label("No Plugins Installed", systemImage: PluginIcon.defaultSymbol)
         } description: {
-            Text("Put each plugin’s folder in the Plugins folder. It appears here right away.")
-        } actions: {
-            Button("Open Plugins Folder", action: actions.openPluginsFolder)
+            Text("Install one in the settings.")
         }
         .frame(height: 220)
     }

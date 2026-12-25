@@ -22,6 +22,7 @@ final class PluginsWindowModel {
     let feed = LogFeed()
     let settings = PluginSettingsModel()
     let login = LoginItemModel()
+    let install = InstallModel()
 
     /// Selects the first plugin when nothing is selected or the selected one
     /// is gone.
@@ -60,11 +61,31 @@ struct PluginsView: View {
                         .tag(Selection.hostLog)
                 }
             }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                HStack {
+                    Button { model.install.present() } label: {
+                        Image(systemName: "plus")
+                            .frame(width: 24, height: 22)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.borderless)
+                    .help("Install a plugin")
+                    .accessibilityLabel("Install a plugin")
+                    Spacer()
+                }
+                .padding(8)
+            }
             .toolbar(removing: .sidebarToggle)
             .navigationSplitViewColumnWidth(min: 200, ideal: 230, max: 320)
         } detail: {
             detail
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .sheet(isPresented: Bindable(model.install).isPresented) {
+            InstallView(plugins: plugins, model: model.install) { record in
+                model.selection = .plugin(record.folder)
+                model.tab = .overview
+            }
         }
         .onChange(of: plugins.records.map(\.folder), initial: true) { _, folders in
             model.keepSelectionValid(folders)
@@ -148,9 +169,7 @@ private struct NoPluginsView: View {
         ContentUnavailableView {
             Label("No Plugins Installed", systemImage: "puzzlepiece.extension")
         } description: {
-            Text("Put each plugin’s folder in\n\((Paths.plugins.path as NSString).abbreviatingWithTildeInPath)\nIt appears here right away, disabled until you enable it.")
-        } actions: {
-            Button("Open Plugins Folder") { FileActions.openPluginsFolder() }
+            Text("Click + below the list to install one.")
         }
     }
 }

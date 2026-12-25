@@ -76,6 +76,8 @@ struct PluginDetailView: View {
                     Button("Reload") { plugins.reload(record) }
                     Button("Show in Finder") { FileActions.reveal(record.directory) }
                     Button("Open Log File") { FileActions.openLog(for: record.id) }
+                    Spacer()
+                    Button("Remove…", role: .destructive) { PluginRemoval.confirm(record, in: plugins) }
                 }
             }
         }

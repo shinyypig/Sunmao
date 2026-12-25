@@ -129,6 +129,18 @@ Conventions that hold everywhere:
   namespace the manifest does not list throws an error naming the
   permission to add.
 
+## Installing and publishing
+
+The + below the list in Sunmao's settings installs a plugin from a folder,
+or from GitHub: `owner/repository`, the address of a repository, or the
+address of a folder in one (`.../tree/main/plugins/my-plugin`). To publish a
+plugin, push it to a public repository with `manifest.json` at the top level.
+
+Installing makes a copy, without `.git`. Symbolic links, more than 2,000
+files or more than 50 MB are refused. A plugin with the same `id` is replaced
+after asking; its settings and data stay, but it has to be enabled again. The
+Remove button in a plugin's overview deletes its settings, data and log too.
+
 ## Developing
 
 1. Put the folder, or a symlink to it, in

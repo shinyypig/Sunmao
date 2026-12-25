@@ -270,6 +270,12 @@ final class SettingsStore: @unchecked Sendable {
         try? set(definition.defaultValue, for: definition, plugin: id)
     }
 
+    /// Forgets the values of a plugin whose data folder is being deleted.
+    func forget(plugin id: String) {
+        lock.lock(); defer { lock.unlock() }
+        cache.removeValue(forKey: id)
+    }
+
     /// Calls `handler` with key and new value after each change to one of
     /// the plugin's settings, on whichever thread made the change.
     func observe(plugin id: String, _ handler: @escaping (String, SettingValue) -> Void) -> Int {

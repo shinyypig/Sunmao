@@ -25,6 +25,11 @@ struct PluginRecord: Identifiable {
     let manifest: PluginManifest?
     var state: State
 
+    /// Whether the entry only points to a folder kept elsewhere.
+    var isLink: Bool {
+        (try? folder.resourceValues(forKeys: [.isSymbolicLinkKey]))?.isSymbolicLink == true
+    }
+
     var displayName: String { manifest?.name ?? folder.lastPathComponent }
 }
 
@@ -125,6 +130,78 @@ final class PluginManager {
         rescan()
         for record in records where isEnabled(record.id) {
             load(record.id)
+        }
+    }
+
+    // MARK: Installing and removing
+
+    /// How a folder is disposed of. Replaced in tests.
+    @ObservationIgnored var discard: (URL) throws -> Void = {
+        try FileManager.default.trashItem(at: $0, resultingItemURL: nil)
+    }
+
+    func installed(_ id: String) -> PluginRecord? {
+        rescan()
+        return records.first { $0.id == id && $0.manifest != nil }
+    }
+
+    /// Puts a prepared plugin into the Plugins folder, in place of one with
+    /// the same id. It is always off afterwards, even if a plugin with that
+    /// id was approved before: the same id may be somebody else's plugin.
+    func install(_ candidate: PluginInstaller.Candidate) throws -> PluginRecord {
+        Paths.ensureDirectories()
+        let id = candidate.manifest.id
+        let old = installed(id)
+        enabled.remove(id)
+        approved[id] = nil
+        unload(id)
+        if let old { try dispose(of: old) }
+
+        // The name can be taken by a folder whose manifest says otherwise.
+        var destination = Paths.plugins.appendingPathComponent(id, isDirectory: true)
+        var number = 2
+        while (try? FileManager.default.attributesOfItem(atPath: destination.path)) != nil {
+            destination = Paths.plugins.appendingPathComponent("\(id)-\(number)", isDirectory: true)
+            number += 1
+        }
+        try FileManager.default.moveItem(at: candidate.folder, to: destination)
+        LogStore.shared.log("host", .info, "installed \(id) \(candidate.manifest.version)")
+
+        guard let record = installed(id) else { throw PluginError("The plugin could not be read after installing it") }
+        return record
+    }
+
+    /// Removes a plugin with everything Sunmao keeps for it: settings, data,
+    /// log, and that it was enabled and approved.
+    func remove(_ record: PluginRecord) throws {
+        try dispose(of: record)
+        LogStore.shared.log("host", .info, "removed \(record.id)")
+        // Without a usable manifest it is not known whose data to delete.
+        if record.manifest != nil {
+            let id = record.id
+            enabled.remove(id)
+            approved[id] = nil
+            let forget = {
+                SettingsStore.shared.forget(plugin: id)
+                try? FileManager.default.removeItem(at: Paths.data.appendingPathComponent(id, isDirectory: true))
+                LogStore.shared.forget(id)
+            }
+            // Only once it has stopped, or it could write its data back.
+            if let runtime = runtimes.removeValue(forKey: id) {
+                runtime.stop(completion: forget)
+            } else {
+                forget()
+            }
+        }
+        rescan()
+    }
+
+    /// A linked folder belongs to someone's work elsewhere: only the link goes.
+    private func dispose(of record: PluginRecord) throws {
+        if record.isLink {
+            try FileManager.default.removeItem(at: record.folder)
+        } else {
+            try discard(record.folder)
         }
     }
 

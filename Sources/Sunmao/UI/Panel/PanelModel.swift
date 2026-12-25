@@ -33,5 +33,4 @@ struct PanelActions {
     /// A plugin whose permissions have to be reviewed before it is enabled.
     var showPlugin: (_ id: String) -> Void
     var showSettings: () -> Void
-    var openPluginsFolder: () -> Void
 }

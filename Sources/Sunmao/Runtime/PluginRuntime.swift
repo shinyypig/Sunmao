@@ -32,7 +32,9 @@ final class PluginRuntime {
     }
 
     /// Unloads the plugin. Pending callbacks are dropped.
-    func stop() {
+    /// `completion` is called on the plugin queue once none of its code can
+    /// run any more.
+    func stop(completion: (() -> Void)? = nil) {
         context.invalidate()
         context.queue.async { [self] in
             for timer in timers.values { timer.cancel() }
@@ -42,6 +44,7 @@ final class PluginRuntime {
             context.images.removeAll()
             context.dropPendingPromises()
             js = nil
+            completion?()
         }
     }
 
