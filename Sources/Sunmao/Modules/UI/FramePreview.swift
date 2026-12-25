@@ -23,7 +23,8 @@ final class FramePreview {
         guard let screen = NSScreen.screens.first(where: { $0.frame.contains(center) }) ?? NSScreen.main else { return }
 
         func local(_ rect: CGRect) -> CGRect { rect.offsetBy(dx: -screen.frame.minX, dy: -screen.frame.minY) }
-        let end = local(target).insetBy(dx: 5, dy: 5)
+        // Exactly the window's frame, so that the window fills it in the end.
+        let end = local(target)
 
         if panel?.frame != screen.frame || box == nil {
             panel?.orderOut(nil)
@@ -101,7 +102,7 @@ final class PreviewBox: NSView {
     override init(frame: CGRect) {
         super.init(frame: frame)
         wantsLayer = true
-        layer?.cornerRadius = 14
+        layer?.cornerRadius = 16
         layer?.cornerCurve = .continuous
         layer?.borderWidth = 2
 
