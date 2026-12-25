@@ -130,9 +130,18 @@ struct SettingDefinition: Decodable, Equatable {
         self.kind = kind
         self.title = title
         description = try? container.decode(String.self, forKey: .description)
-        min = try? container.decode(Double.self, forKey: .min)
-        max = try? container.decode(Double.self, forKey: .max)
-        step = try? container.decode(Double.self, forKey: .step)
+        func number(_ field: CodingKeys) throws -> Double? {
+            guard container.contains(field) else { return nil }
+            guard let value = try? container.decode(Double.self, forKey: field) else {
+                throw fail("\"\(field.stringValue)\" must be a number")
+            }
+            return value
+        }
+        min = try number(.min)
+        max = try number(.max)
+        step = try number(.step)
+        if let min, let max, min > max { throw fail("\"min\" is greater than \"max\"") }
+        if let step, step <= 0 { throw fail("\"step\" must be greater than 0") }
         placeholder = try? container.decode(String.self, forKey: .placeholder)
 
         // Options are bare values, or objects with a value and a title.
@@ -171,7 +180,12 @@ struct SettingDefinition: Decodable, Equatable {
             defaultValue = .number(0)
         case (.select, nil):
             defaultValue = options[0].value
-        case (.toggle, .bool?), (.text, .string?), (.hotkey, .string?), (.number, .number?):
+        case (.number, .number(let value)?):
+            guard value >= min ?? -.infinity, value <= max ?? .infinity else {
+                throw fail("the default is outside \"min\" and \"max\"")
+            }
+            defaultValue = given!
+        case (.toggle, .bool?), (.text, .string?), (.hotkey, .string?):
             defaultValue = given!
         case (.select, let value?) where options.contains(where: { $0.value == value }):
             defaultValue = value

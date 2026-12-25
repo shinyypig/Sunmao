@@ -1,12 +1,11 @@
-// Keeps the last texts that were copied. Cmd+Shift+V lists them; the chosen
-// one goes to the clipboard and is pasted into the app in front.
+// Keeps the last texts that were copied. A hot key (cmd+shift+v by default)
+// lists them; the chosen one goes to the clipboard and, unless that is turned
+// off in the settings, is pasted into the app in front.
 //
 // The history is stored unencrypted in this plugin's storage, and it includes
 // everything that is copied as text, passwords too. "Clear History" at the
 // end of the list empties it.
 
-const LIMIT = 50;
-const MAX_LENGTH = 10000;
 // Gives the app in front time to notice the new clipboard and the focus.
 const PASTE_DELAY = 100;
 
@@ -18,9 +17,10 @@ function save(entries) {
 }
 
 function remember(text) {
-  if (!text || text.length > MAX_LENGTH || text.trim() === "") return;
+  const { maxItems, maxLength } = sunmao.settings.all();
+  if (!text || text.length > maxLength || text.trim() === "") return;
   if (history[0] === text) return;
-  save([text, ...history.filter((entry) => entry !== text)].slice(0, LIMIT));
+  save([text, ...history.filter((entry) => entry !== text)].slice(0, maxItems));
 }
 
 function describe(text) {
@@ -33,8 +33,12 @@ function describe(text) {
   };
 }
 
-function paste(text) {
+function use(text) {
   sunmao.clipboard.writeText(text);
+  if (!sunmao.settings.get("pasteImmediately")) {
+    sunmao.ui.hud("Copied");
+    return;
+  }
   setTimeout(() => {
     try {
       sunmao.input.key("cmd+v");
@@ -55,17 +59,19 @@ async function showHistory() {
     return;
   }
   picking = true;
+  // Not deleted here: a lower limit may be a number that is still being typed.
+  const recent = history.slice(0, sunmao.settings.get("maxItems"));
   try {
     const choice = await sunmao.ui.pick({
       placeholder: "Clipboard history",
-      items: [...history.map(describe), { title: "Clear History", value: { clear: true } }],
+      items: [...recent.map(describe), { title: "Clear History", value: { clear: true } }],
     });
     if (choice === null) return;
     if (choice.value.clear) {
       save([]);
       sunmao.ui.hud("Clipboard history cleared");
     } else {
-      paste(choice.value.text);
+      use(choice.value.text);
     }
   } catch (error) {
     console.error(error);
@@ -78,4 +84,4 @@ sunmao.clipboard.onChange(({ types }) => {
   if (types.includes("text")) remember(sunmao.clipboard.readText());
 });
 
-sunmao.hotkey.register("cmd+shift+v", showHistory);
+sunmao.settings.bindHotkey("hotkey", showHistory);

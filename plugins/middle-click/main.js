@@ -1,7 +1,10 @@
 // Middle Click: tap the trackpad with three fingers to middle-click at the
 // pointer. Opens links in new tabs, closes tabs, pastes in some terminals.
+// The settings choose three or four fingers, the button, and how quick and
+// how still a tap has to be.
 //
-// Two macOS settings use three fingers too and get in the way. Turn them off:
+// Two macOS settings use three fingers too and get in the way. Turn them off,
+// or choose four fingers in this plugin's settings:
 //
 // - System Settings > Trackpad > Point & Click > "Look up & data detectors":
 //   set it to Off or "Force Click with One Finger". Set to "Tap with Three
@@ -12,6 +15,17 @@
 //
 // Sunmao needs the Accessibility permission to click.
 
-sunmao.gesture.onTap({ fingers: 3 }, ({ x, y }) => {
-  sunmao.input.click({ button: "middle", x, y });
-});
+let unsubscribe = null;
+
+function listen() {
+  const previous = unsubscribe;
+  const { fingers, button, maxDuration, maxMovement } = sunmao.settings.all();
+  unsubscribe = sunmao.gesture.onTap({ fingers, maxDuration, maxMovement }, ({ x, y }) => {
+    sunmao.input.click({ button, x, y });
+  });
+  // Last, so that the trackpad is not released and claimed again.
+  if (previous) previous();
+}
+
+listen();
+sunmao.settings.onChange(listen);

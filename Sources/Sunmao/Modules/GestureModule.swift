@@ -5,7 +5,8 @@ import JavaScriptCore
 
 /// `sunmao.gesture`: multi-finger taps on the trackpad.
 ///
-///     sunmao.gesture.onTap({fingers = 3}, callback) -> unsubscribe
+///     sunmao.gesture.onTap({fingers = 3, maxDuration = 0.7, maxMovement = 8}, callback)
+///         -> unsubscribe
 ///
 /// Needs no system permission. AppKit has no global multi-finger tap event,
 /// so this reads raw touches through a private framework; see `TouchMonitor`.
@@ -24,21 +25,9 @@ final class GestureModule: HostModule {
 
     func install(into namespace: JSValue) {
         namespace.setFunction("onTap") { [unowned self] arguments in
-            var fingers = 3
-            if let options = arguments.value(at: 0) {
-                guard options.isObject else {
-                    throw PluginError("options must be an object, e.g. {fingers: 3}")
-                }
-                if let value = options.objectForKeyedSubscript("fingers"), !value.isUndefined, !value.isNull {
-                    let number = value.isNumber ? value.toDouble() : 0
-                    guard (1...5).contains(number), number == number.rounded() else {
-                        throw PluginError("fingers must be a whole number from 1 to 5")
-                    }
-                    fingers = Int(number)
-                }
-            }
+            let criteria = try GestureModule.criteria(from: arguments.value(at: 0))
             let callback = try arguments.function(at: 1, "callback")
-            return try self.subscribe(fingers: fingers, callback)
+            return try self.subscribe(criteria, callback)
         }
     }
 
@@ -47,12 +36,44 @@ final class GestureModule: HostModule {
         callbacks.removeAll()
     }
 
-    private func subscribe(fingers: Int, _ callback: JSValue) throws -> Any {
+    static func criteria(from options: JSValue?) throws -> TapCriteria {
+        var criteria = TapCriteria()
+        guard let options else { return criteria }
+        guard options.isObject else {
+            throw PluginError("options must be an object, e.g. {fingers: 3}")
+        }
+
+        /// The option's value, or nil if it was left out.
+        func number(_ name: String, in range: ClosedRange<Double>, _ expected: String) throws -> Double? {
+            guard let value = options.objectForKeyedSubscript(name), !value.isUndefined, !value.isNull else {
+                return nil
+            }
+            guard value.isNumber, range.contains(value.toDouble()) else {
+                throw PluginError("\(name) must be \(expected)")
+            }
+            return value.toDouble()
+        }
+
+        let wholeNumber = "a whole number from 1 to 5"
+        if let fingers = try number("fingers", in: 1...5, wholeNumber) {
+            guard fingers == fingers.rounded() else { throw PluginError("fingers must be \(wholeNumber)") }
+            criteria.fingers = Int(fingers)
+        }
+        if let seconds = try number("maxDuration", in: 0.1...2, "a number of seconds from 0.1 to 2") {
+            criteria.maxDuration = seconds
+        }
+        if let millimetres = try number("maxMovement", in: 1...30, "a number of millimetres from 1 to 30") {
+            criteria.maxMovement = millimetres
+        }
+        return criteria
+    }
+
+    private func subscribe(_ criteria: TapCriteria, _ callback: JSValue) throws -> Any {
         let context = context
-        let id = try TouchMonitor.shared.subscribe(fingers: fingers) { [weak self] id, point in
+        let id = try TouchMonitor.shared.subscribe(criteria) { [weak self] id, point in
             context.perform {
                 self?.callbacks[id]?.call(withArguments: [
-                    ["fingers": fingers, "x": Double(point.x), "y": Double(point.y)] as [String: Any]
+                    ["fingers": criteria.fingers, "x": Double(point.x), "y": Double(point.y)] as [String: Any]
                 ])
             }
         }
@@ -83,101 +104,113 @@ struct TouchFrame {
     var contacts: [Contact]
 }
 
-/// Finds multi-finger taps in the touch frames of one trackpad.
-///
-/// A touch sequence runs from the first finger landing on an empty trackpad
-/// to the last one lifting. It is a tap when all fingers land almost
-/// together, none lands after another has lifted, none moves much, and the
-/// whole sequence is short. Anything else, such as a scroll, a pinch, a
-/// swipe or a resting palm, disqualifies the sequence until the trackpad is
-/// empty again. No hardware or clock access, so it can be tested with made
-/// up frames.
-struct TapRecognizer {
-    struct Tap: Equatable {
-        var fingers: Int
-        /// Seconds from the first finger landing to the last one lifting.
-        var duration: Double
-    }
+/// What happened from the first finger landing on an empty trackpad to the
+/// last one lifting. Only facts: whether it was a tap is up to `TapCriteria`.
+struct TouchSequence: Equatable {
+    /// How many different fingers touched the trackpad.
+    var fingers = 0
+    /// Seconds from the first finger landing to the last one lifting.
+    var duration = 0.0
+    /// The farthest any finger got from where it landed, in millimetres.
+    var movement = 0.0
+    /// Seconds between the first and the last finger landing.
+    var landingSpan = 0.0
+    /// Whether a finger landed, or came back, after one had lifted.
+    var relanded = false
+    var frames = 0
+}
 
+/// What one subscriber accepts as a tap: all fingers land almost together,
+/// none lands after another has lifted, none moves much, and the whole
+/// sequence is short. Scrolls, pinches, swipes and resting palms all fail.
+struct TapCriteria {
     // Measured on real taps: a relaxed three-finger tap lasts 200 to 550 ms
     // and a fingertip rolls by up to about 5 mm. Deliberate swipes travel
     // several centimetres, so there is room to be generous.
 
     /// The longest time between the first and the last finger landing.
     static let landingWindow = 0.15
-    static let maxDuration = 0.7
-    /// Millimetres from where a finger landed.
-    static let maxMovement = 8.0
 
-    private struct Sequence {
+    var fingers = 3
+    /// Seconds from the first finger landing to the last one lifting.
+    var maxDuration = 0.7
+    /// Millimetres from where a finger landed.
+    var maxMovement = 8.0
+
+    /// Why the sequence is not a tap, or nil if it is one.
+    func rejection(of sequence: TouchSequence) -> String? {
+        if sequence.fingers != fingers { return "expected \(fingers) finger(s)" }
+        if sequence.relanded { return "a finger landed after one had lifted" }
+        if sequence.landingSpan > Self.landingWindow {
+            return String(format: "the last finger landed %.0f ms after the first", sequence.landingSpan * 1000)
+        }
+        // A negative duration means the clock jumped.
+        if !(0...maxDuration).contains(sequence.duration) {
+            return String(format: "longer than %.0f ms", maxDuration * 1000)
+        }
+        if sequence.movement > maxMovement { return String(format: "moved more than %.1f mm", maxMovement) }
+        return nil
+    }
+}
+
+extension TouchSequence {
+    /// One line for the log: the measurements, then each different verdict
+    /// of the subscribers.
+    func account(for subscribers: [TapCriteria]) -> String {
+        var verdicts: [String] = []
+        for criteria in subscribers {
+            let verdict = criteria.rejection(of: self).map { "not a tap (\($0))" } ?? "tap"
+            if !verdicts.contains(verdict) { verdicts.append(verdict) }
+        }
+        return String(
+            format: "%d finger(s), %.0f ms, moved %.1f mm, %d frames: %@",
+            fingers, duration * 1000, movement, frames, verdicts.joined(separator: "; "))
+    }
+}
+
+/// Turns the touch frames of one trackpad into touch sequences. No hardware
+/// or clock access, so it can be tested with made up frames.
+struct TapRecognizer {
+    private struct Progress {
         let start: Double
         var landings: [Int32: TouchFrame.Contact] = [:]
-        /// Fingers that have left. None may come back, nor a new one land.
+        /// Fingers that have left, even if they came back.
         var lifted: Set<Int32> = []
-        var isTap = true
-        /// Why this stopped being a tap, for diagnostics.
-        var rejection: String?
-        var frames = 0
-
-        mutating func reject(_ reason: String) {
-            isTap = false
-            if rejection == nil { rejection = reason }
-        }
+        var facts = TouchSequence()
     }
 
-    private var sequence: Sequence?
+    private var progress: Progress?
 
-    /// A one-line account of the touch sequence that just ended, set on the
-    /// frame that ends it. Only for diagnostics.
-    private(set) var lastSequence: String?
-
-    /// Feed every frame in order. Returns a tap on the frame that ends it.
-    mutating func process(_ frame: TouchFrame) -> Tap? {
-        lastSequence = nil
+    /// Feed every frame in order. Returns the sequence on the frame that
+    /// ends it.
+    mutating func process(_ frame: TouchFrame) -> TouchSequence? {
         guard !frame.contacts.isEmpty else {
-            defer { sequence = nil }
-            guard var sequence else { return nil }
-            let duration = frame.timestamp - sequence.start
-            if sequence.isTap, !(0...Self.maxDuration).contains(duration) {
-                sequence.reject("lasted too long")
-            }
-            lastSequence = String(
-                format: "%d finger(s), %.0f ms, %d frames: %@",
-                sequence.landings.count, duration * 1000, sequence.frames,
-                sequence.isTap ? "tap" : "not a tap (\(sequence.rejection ?? "unknown"))")
-            guard sequence.isTap else { return nil }
-            return Tap(fingers: sequence.landings.count, duration: duration)
+            defer { progress = nil }
+            guard let progress else { return nil }
+            var facts = progress.facts
+            facts.fingers = progress.landings.count
+            facts.duration = frame.timestamp - progress.start
+            return facts
         }
 
-        var current = sequence ?? Sequence(start: frame.timestamp)
-        defer { sequence = current }
-        current.frames += 1
-        guard current.isTap else { return nil }
-
-        let elapsed = frame.timestamp - current.start
-        guard (0...Self.maxDuration).contains(elapsed) else {
-            current.reject("held longer than \(Int(Self.maxDuration * 1000)) ms")
-            return nil
-        }
+        var current = progress ?? Progress(start: frame.timestamp)
+        defer { progress = current }
+        current.facts.frames += 1
 
         let down = Set(frame.contacts.map(\.id))
         current.lifted.formUnion(Set(current.landings.keys).subtracting(down))
 
         for contact in frame.contacts {
-            if let landing = current.landings[contact.id] {
+            if current.lifted.contains(contact.id) {
+                // It may be anywhere now, which says nothing about movement.
+                current.facts.relanded = true
+            } else if let landing = current.landings[contact.id] {
                 let moved = hypot(contact.x - landing.x, contact.y - landing.y)
-                if moved > Self.maxMovement {
-                    current.reject(String(format: "a finger moved %.1f mm", moved))
-                } else if current.lifted.contains(contact.id) {
-                    current.reject("a finger came back")
-                }
+                current.facts.movement = max(current.facts.movement, moved)
             } else {
-                if !current.lifted.isEmpty {
-                    current.reject("a finger landed after another lifted")
-                } else if elapsed > Self.landingWindow {
-                    current.reject(String(format: "a finger landed %.0f ms after the first", elapsed * 1000))
-                }
+                if !current.lifted.isEmpty { current.facts.relanded = true }
                 current.landings[contact.id] = contact
+                current.facts.landingSpan = frame.timestamp - current.start
             }
         }
         return nil
@@ -196,7 +229,7 @@ private final class TouchMonitor {
     static let shared = TouchMonitor()
 
     private struct Subscriber {
-        let fingers: Int
+        let criteria: TapCriteria
         let handler: (Int, CGPoint) -> Void
     }
 
@@ -223,14 +256,14 @@ private final class TouchMonitor {
 
     // MARK: Subscribing, from any thread
 
-    func subscribe(fingers: Int, handler: @escaping (Int, CGPoint) -> Void) throws -> Int {
+    func subscribe(_ criteria: TapCriteria, handler: @escaping (Int, CGPoint) -> Void) throws -> Int {
         guard Multitouch.shared != nil else {
             throw PluginError("trackpad gestures are not available on this version of macOS")
         }
         lock.lock()
         let id = nextID
         nextID += 1
-        subscribers[id] = Subscriber(fingers: fingers, handler: handler)
+        subscribers[id] = Subscriber(criteria: criteria, handler: handler)
         lock.unlock()
         queue.async { self.update() }
         return id
@@ -356,21 +389,24 @@ private final class TouchMonitor {
                     y: Double(contact.y) * trackpad.height))
             }
         }
-        let tap = trackpad.recognizer.process(frame)
-        let account = trackpad.recognizer.lastSequence
+        let finished = trackpad.recognizer.process(frame)
         trackpads[device] = trackpad
-        let matching = tap.map { tap in subscribers.filter { $0.value.fingers == tap.fingers } } ?? [:]
+        let subscribers = finished == nil ? [:] : self.subscribers
         lock.unlock()
+
+        guard let sequence = finished else { return }
+        let matching = subscribers.filter { $0.value.criteria.rejection(of: sequence) == nil }
 
         // `defaults write <bundle id> gestureDebug -bool true` logs every
         // touch sequence, to see why a tap was or was not recognized.
         let debug = UserDefaults.standard.bool(forKey: "gestureDebug")
-        if debug, let account {
-            LogStore.shared.log("host", .debug, "gesture: " + account)
+        if debug {
+            let criteria = subscribers.sorted { $0.key < $1.key }.map(\.value.criteria)
+            LogStore.shared.log("host", .debug, "gesture: " + sequence.account(for: criteria))
         }
 
-        guard let tap, !matching.isEmpty else { return }
-        if Self.wasClick(tap) {
+        guard !matching.isEmpty else { return }
+        if Self.wasClick(sequence) {
             if debug { LogStore.shared.log("host", .debug, "gesture: ignored, the trackpad was pressed") }
             return
         }
@@ -380,9 +416,9 @@ private final class TouchMonitor {
 
     /// Pressing the trackpad down with several fingers is a click, which the
     /// system already handles, not a tap.
-    private static func wasClick(_ tap: TapRecognizer.Tap) -> Bool {
+    private static func wasClick(_ sequence: TouchSequence) -> Bool {
         [CGEventType.leftMouseDown, .rightMouseDown].contains {
-            CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: $0) < tap.duration
+            CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: $0) < sequence.duration
         }
     }
 }

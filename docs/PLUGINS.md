@@ -23,8 +23,12 @@ my-plugin/
   "version": "1.0.0",
   "apiVersion": 1,
   "description": "One sentence on what it does.",
+  "icon": "bolt",
   "permissions": ["hotkey", "ui"],
-  "hosts": ["api.example.com"]
+  "hosts": ["api.example.com"],
+  "settings": [
+    { "key": "hotkey", "type": "hotkey", "title": "Run", "default": "ctrl+alt+r" }
+  ]
 }
 ```
 
@@ -35,13 +39,41 @@ my-plugin/
 | `version` | yes | Any string; semantic versions are customary. |
 | `apiVersion` | yes | `1`. |
 | `description` | no | Shown when the user reviews the plugin. |
+| `icon` | no | Name of an SF Symbol that stands for the plugin, such as `"bolt"`. A file `icon.png` in the folder takes precedence. |
 | `main` | no | Entry script inside the folder. Defaults to `main.js`. |
 | `permissions` | no | The namespaces the plugin uses, from the table below. |
 | `hosts` | no | Host names `sunmao.http` may contact: exact, or `*.example.com`. |
+| `settings` | no | What the user can change, see [Settings](#settings). |
 
 Ask for the permissions the plugin needs and no others. The user reads the
 list before enabling the plugin, and a plugin that later asks for more is
 disabled until the user approves it again.
+
+## Settings
+
+Anything a user might want to change is a setting, especially every hot key.
+Do not write "change this line" comments: users do not edit `main.js`.
+
+Declare settings in the manifest, as above. Sunmao shows a control for each
+and stores the values. There are five types: `toggle`, `text`, `number`,
+`select` and `hotkey`. In `main.js`:
+
+```js
+// Follows the user's choice; no hot key while the setting is empty.
+sunmao.settings.bindHotkey("hotkey", run);
+
+function run() {
+  // Read settings where they are used, so that changes apply at once.
+  sunmao.ui.hud(sunmao.settings.get("message"));
+}
+
+// Only for what does not read the setting anew, such as a running timer.
+sunmao.settings.onChange("minutes", restartTimer);
+```
+
+Give every setting a default that works, so that the plugin is useful before
+anyone opens its settings. The details are in
+[api/settings.md](api/settings.md).
 
 ## Where it runs
 
@@ -61,14 +93,16 @@ and its callbacks are called later. Keep every callback short: JavaScript
 that runs for more than 10 seconds without returning is interrupted.
 
 State in variables is lost when the plugin reloads. Use `sunmao.storage`
-for anything that should survive.
+for anything that should survive. A changed setting does not reload the
+plugin.
 
 ## The host API
 
 | Namespace | Permission | What it does | macOS permission |
 | --- | --- | --- | --- |
 | `sunmao.plugin` | none | `{id, name, version}` of this plugin | |
-| [`sunmao.storage`](../Sources/Sunmao/Modules/StorageModule.swift) | none | Persistent key-value store: `get`, `set`, `remove`, `keys` | |
+| [`sunmao.settings`](api/settings.md) | none | The values of the plugin's settings: `get`, `all`, `set`, `onChange`, `bindHotkey` | |
+| [`sunmao.storage`](api/storage.md) | none | Persistent key-value store: `get`, `set`, `remove`, `keys` | |
 | [`sunmao.image`](api/image.md) | none | Save and release image handles | |
 | [`sunmao.gesture`](api/gesture.md) | `gesture` | Trackpad taps with N fingers | |
 | [`sunmao.hotkey`](api/hotkey.md) | `hotkey` | Global keyboard shortcuts | |
@@ -113,8 +147,13 @@ error state in the Plugins window and the reason in the log.
 Each of these is a complete plugin in a few dozen lines:
 
 - [`hello`](../plugins/hello): the minimum.
-- [`middle-click`](../plugins/middle-click): gesture and input.
-- [`screenshot`](../plugins/screenshot): hot keys, screenshot, clipboard, OCR, pin.
-- [`clipboard-history`](../plugins/clipboard-history): clipboard, storage, picker, paste.
-- [`window-snap`](../plugins/window-snap): hot keys and windows.
-- [`menubar-weather`](../plugins/menubar-weather): http, timers, menu bar item.
+- [`middle-click`](../plugins/middle-click): gesture and input; subscribes
+  again when a setting changes.
+- [`screenshot`](../plugins/screenshot): several hot key settings, screenshot,
+  clipboard, OCR, pin.
+- [`clipboard-history`](../plugins/clipboard-history): clipboard, storage,
+  picker, paste; reads settings where they are used.
+- [`window-snap`](../plugins/window-snap): one hot key setting per action, and
+  windows.
+- [`menubar-weather`](../plugins/menubar-weather): http, timer, menu bar item;
+  fetches again when a setting changes.

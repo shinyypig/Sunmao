@@ -4,5 +4,6 @@
   "version": "1.0.0",
   "apiVersion": 1,
   "description": "Smallest possible plugin: logs a line and counts how often it was loaded.",
+  "icon": "hand.wave",
   "permissions": []
 }

@@ -1,8 +1,47 @@
 {
   "id": "middle-click",
   "name": "Middle Click",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "apiVersion": 1,
-  "description": "Three-finger tap on the trackpad as a middle click.",
-  "permissions": ["gesture", "input"]
+  "description": "Tap the trackpad with three or four fingers for a middle click.",
+  "icon": "computermouse",
+  "permissions": ["gesture", "input"],
+  "settings": [
+    { "key": "fingers", "type": "select", "title": "Fingers", "options": [3, 4], "default": 3 },
+    {
+      "key": "button",
+      "type": "select",
+      "title": "Click",
+      "options": [
+        { "value": "middle", "title": "Middle button" },
+        { "value": "left", "title": "Left button" },
+        { "value": "right", "title": "Right button" }
+      ],
+      "default": "middle"
+    },
+    {
+      "key": "maxDuration",
+      "type": "select",
+      "title": "Tap speed",
+      "description": "How quickly the fingers must be off the trackpad again.",
+      "options": [
+        { "value": 0.4, "title": "Quick" },
+        { "value": 0.7, "title": "Normal" },
+        { "value": 1.2, "title": "Relaxed" }
+      ],
+      "default": 0.7
+    },
+    {
+      "key": "maxMovement",
+      "type": "select",
+      "title": "Movement tolerance",
+      "description": "How far the fingers may slide during a tap. Choose High if taps are missed, Low if swipes click.",
+      "options": [
+        { "value": 4, "title": "Low" },
+        { "value": 8, "title": "Normal" },
+        { "value": 15, "title": "High" }
+      ],
+      "default": 8
+    }
+  ]
 }

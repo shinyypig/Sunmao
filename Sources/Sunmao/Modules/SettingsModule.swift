@@ -91,7 +91,13 @@ final class SettingsModule: HostModule {
                         }
                     };
                     bind();
-                    const unsubscribe = settings.onChange(key, bind);
+                    const unsubscribe = settings.onChange((changed) => {
+                        if (changed === key) return bind();
+                        // The combo may have been held by another setting of
+                        // this plugin that has just let go of it. Wait for
+                        // that setting's own handler to run first.
+                        if (!unregister) setTimeout(() => { if (!unregister) bind(); }, 0);
+                    });
                     return () => {
                         unsubscribe();
                         if (unregister) { unregister(); unregister = null; }

@@ -4,10 +4,14 @@ Multi-finger taps on the built-in trackpad and on Magic Trackpads.
 
 Manifest permission: `"gesture"`. No macOS permission needed.
 
-## onTap({fingers = 3}, callback) -> unsubscribe
+## onTap({fingers = 3, maxDuration = 0.7, maxMovement = 8}, callback) -> unsubscribe
 
 - `fingers`: whole number from 1 to 5, default 3. Only taps with exactly this
   many fingers count.
+- `maxDuration`: seconds from the first finger landing to the last one lifting,
+  from 0.1 to 2, default 0.7.
+- `maxMovement`: how far a finger may get from where it landed, in millimetres
+  on the trackpad, from 1 to 30, default 8.
 - `callback`: function, called with `{fingers, x, y}` when the last finger
   lifts. `x`, `y` is the pointer's position, in global points with the origin
   at the top left of the main display, the same as in
@@ -23,22 +27,47 @@ const unsubscribe = sunmao.gesture.onTap({ fingers: 3 }, ({ x, y }) => {
 });
 ```
 
+The limits apply to this subscription only: others, in this plugin or another,
+can judge the same touch differently.
+
+People tap differently, so offer the limits as
+[settings](settings.md), with a few named choices rather than raw numbers. To
+apply a change, subscribe again and end the old subscription; see
+[`middle-click`](../../plugins/middle-click).
+
 Throws:
 
 - `options must be an object, e.g. {fingers: 3}`
 - `fingers must be a whole number from 1 to 5`
+- `maxDuration must be a number of seconds from 0.1 to 2`
+- `maxMovement must be a number of millimetres from 1 to 30`
 - `callback must be a function`
 - `trackpad gestures are not available on this version of macOS`
 
 ## What counts as a tap
 
-All fingers land within 0.15 s of each other, move less than 8 mm, and are off
-the trackpad within 0.7 s. The trackpad must be empty before and after.
+All fingers land within 0.15 s of each other, move no more than `maxMovement`,
+and are off the trackpad within `maxDuration`. The trackpad must be empty
+before and after.
 Scrolls, swipes, pinches, long presses and anything done while a palm or
 another finger rests on the trackpad are ignored, and so is pressing the
 trackpad until it clicks.
 
+A relaxed three-finger tap lasts 0.2 to 0.55 s and moves up to about 5 mm. A
+larger `maxDuration` also accepts slow taps, but reports fingers that were only
+resting for a moment; a larger `maxMovement` starts to accept short swipes.
+
 There is no double-tap event: two quick taps call the callback twice.
+
+## When taps are not recognized
+
+With `defaults write <Sunmao's bundle id> gestureDebug -bool true` Sunmao logs
+the measurements of every touch to `~/Library/Logs/Sunmao/host.log`, with the
+verdict for the limits in use:
+
+```
+gesture: 3 finger(s), 820 ms, moved 2.1 mm, 95 frames: not a tap (longer than 700 ms)
+```
 
 ## Limits
 

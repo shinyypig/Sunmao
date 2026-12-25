@@ -1,12 +1,8 @@
-// Current temperature in the menu bar, refreshed every 15 minutes.
-// Data: https://open-meteo.com, no key needed.
+// Current temperature in the menu bar. The place, the unit and how often to
+// refresh are settings. Data: https://open-meteo.com, no key needed.
 
-// Change these to your own place.
-const place = { name: "Berlin", latitude: 52.52, longitude: 13.41 };
-
-const url =
-  "https://api.open-meteo.com/v1/forecast" +
-  `?latitude=${place.latitude}&longitude=${place.longitude}&current=temperature_2m`;
+// Editing the settings causes several changes in a row: wait for a pause.
+const SETTLE_DELAY = 500;
 
 const item = sunmao.ui.statusItem({
   title: "–°",
@@ -15,34 +11,63 @@ const item = sunmao.ui.statusItem({
 });
 
 function menu(status) {
+  const place = sunmao.settings.get("place");
   return [
-    { title: `${place.name}: ${status}` },
+    { title: place ? `${place}: ${status}` : status },
     { separator: true },
     { title: "Refresh Now", onClick: refresh },
   ];
 }
 
+let timer = null;
+// Counts up whenever a refresh is scheduled, so that a response that arrives
+// after a newer refresh or a changed setting can be told apart and dropped.
+let current = 0;
+
+function refreshIn(milliseconds) {
+  current += 1;
+  clearTimeout(timer);
+  timer = setTimeout(refresh, milliseconds);
+}
+
 async function refresh() {
+  refreshIn(sunmao.settings.get("interval") * 60 * 1000);
+  const started = current;
+  let changes;
   try {
-    const response = await sunmao.http.fetch(url);
-    // Errors come as {"error": true, "reason": "..."}.
-    if (!response.ok) throw new Error(response.json?.reason ?? `HTTP ${response.status}`);
-
-    const temperature = response.json?.current?.temperature_2m;
-    if (typeof temperature !== "number") throw new Error("unexpected response");
-
-    const unit = response.json.current_units?.temperature_2m ?? "°C";
-    const time = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-    item.update({
-      title: `${Math.round(temperature)}°`,
-      menu: menu(`${temperature} ${unit}, updated ${time}`),
-    });
+    changes = await load();
   } catch (error) {
     // Keep showing the last temperature; the menu says it is stale.
     console.warn("refresh failed:", error.message);
-    item.update({ menu: menu(`refresh failed: ${error.message}`) });
+    changes = { menu: menu(`refresh failed: ${error.message}`) };
   }
+  if (started === current) item.update(changes);
+}
+
+async function load() {
+  const { latitude, longitude, unit } = sunmao.settings.all();
+  const response = await sunmao.http.fetch(
+    "https://api.open-meteo.com/v1/forecast" +
+      `?latitude=${latitude}&longitude=${longitude}&current=temperature_2m&temperature_unit=${unit}`
+  );
+  // Errors come as {"error": true, "reason": "..."}.
+  if (!response.ok) throw new Error(response.json?.reason ?? `HTTP ${response.status}`);
+
+  const temperature = response.json?.current?.temperature_2m;
+  if (typeof temperature !== "number") throw new Error("unexpected response");
+
+  const symbol = unit === "fahrenheit" ? "°F" : "°C";
+  const time = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  return {
+    title: `${Math.round(temperature)}°`,
+    menu: menu(`${temperature} ${symbol}, updated ${time}`),
+  };
 }
 
 refresh();
-setInterval(refresh, 15 * 60 * 1000);
+
+sunmao.settings.onChange(() => {
+  // The old temperature may belong to another place or unit.
+  item.update({ title: "–°", menu: menu("Loading…") });
+  refreshIn(SETTLE_DELAY);
+});

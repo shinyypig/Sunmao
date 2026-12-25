@@ -5,6 +5,11 @@ app in front does not see the key press.
 
 Manifest permission: `"hotkey"`. No macOS permission needed.
 
+Users want to choose their own shortcuts. Declare each one as a setting of type
+`hotkey` and use [`sunmao.settings.bindHotkey`](settings.md), which calls
+`register` and follows the user's changes. Call `register` directly only for
+hot keys that exist for a moment, such as Escape while something is on screen.
+
 ## register(combo, callback) -> unregister
 
 - `combo`: string, see [Key combos](#key-combos).
