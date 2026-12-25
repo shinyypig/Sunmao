@@ -180,3 +180,7 @@ python3 Scripts/check-translations.py
 ## 许可证
 
 [MIT](LICENSE)
+
+## 友情链接
+
+[LINUX DO](https://linux.do)

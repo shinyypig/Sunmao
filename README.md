@@ -213,3 +213,7 @@ python3 Scripts/check-translations.py
 ## License
 
 [MIT](LICENSE)
+
+## Links
+
+[LINUX DO](https://linux.do), a Chinese community for developers
