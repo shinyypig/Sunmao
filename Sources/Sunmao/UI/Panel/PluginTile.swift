@@ -1,14 +1,16 @@
 import SwiftUI
 
-/// One plugin in the panel. Clicking the tile turns the plugin on or off,
-/// like a Control Center tile. Everything else about a plugin is in the
-/// settings window.
+/// One plugin in the panel: a round button with the plugin's icon and its
+/// name underneath, as in Control Center. Clicking turns the plugin on or
+/// off; a filled, tinted circle means on. Everything else about a plugin is
+/// in the settings window.
 struct PluginTile: View {
-    static let size = CGSize(width: 88, height: 90)
-    static let iconSize: CGFloat = 28
-    /// Symbols need more room around them than pictures.
-    private static let symbolSize: CGFloat = 20
-    private static let plateSize: CGFloat = 34
+    static let size = CGSize(width: 78, height: 88)
+    /// The size an `icon.png` is drawn at.
+    static let iconSize: CGFloat = 26
+    /// Symbols carry their own margins and look right a little smaller.
+    private static let symbolSize: CGFloat = 21
+    private static let circleSize: CGFloat = 46
 
     let record: PluginRecord
     let icon: NSImage
@@ -18,23 +20,26 @@ struct PluginTile: View {
 
     var body: some View {
         Button(action: toggle) {
-            VStack(alignment: .leading, spacing: 6) {
-                plate
+            VStack(spacing: 6) {
+                circle
                 Text(record.displayName)
-                    .font(.caption)
+                    .font(.system(size: 11))
                     .lineLimit(2, reservesSpace: true)
-                    .multilineTextAlignment(.leading)
-                    .foregroundStyle(isDimmed ? .secondary : .primary)
+                    .multilineTextAlignment(.center)
+                    // Explicit label colors: the hierarchical styles come out
+                    // wrong on the popover's translucent background.
+                    .foregroundStyle(Color(nsColor: isOn ? .labelColor : .secondaryLabelColor))
+                    .frame(maxWidth: .infinity)
             }
-            .padding(8)
-            .frame(width: Self.size.width, height: Self.size.height, alignment: .topLeading)
-            .background(.quaternary.opacity(isDimmed ? 0.35 : 0.8), in: shape)
-            .contentShape(shape)
+            .padding(.top, 4)
+            .frame(width: Self.size.width, height: Self.size.height, alignment: .top)
+            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressableStyle())
         .help(record.state.errorMessage ?? "\(record.displayName): \(record.state.label)")
         .accessibilityLabel(record.displayName)
         .accessibilityValue(record.state.label)
+        .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 
     /// A folder without a usable manifest cannot be turned on: show why.
@@ -46,38 +51,36 @@ struct PluginTile: View {
         }
     }
 
-    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: 12, style: .continuous) }
-
-    private var isActive: Bool {
+    /// On as the user sees it: enabled, even while it is still loading or
+    /// has stopped responding.
+    private var isOn: Bool {
         switch record.state {
         case .loading, .running, .unresponsive: true
         case .disabled, .paused, .failed: false
         }
     }
 
-    private var isDimmed: Bool { record.state == .disabled || record.state == .paused }
-
-    private var plate: some View {
-        Image(nsImage: icon)
-            .resizable()
-            .scaledToFit()
-            .frame(width: iconExtent, height: iconExtent)
-            .foregroundStyle(isActive ? AnyShapeStyle(.white) : AnyShapeStyle(.secondary))
-            // An icon.png has its own colors, which the tint does not reach.
-            .saturation(isDimmed ? 0 : 1)
-            .opacity(isDimmed ? 0.7 : 1)
-            .frame(width: Self.plateSize, height: Self.plateSize)
-            .background(
-                isActive ? AnyShapeStyle(.tint) : AnyShapeStyle(.quaternary),
-                in: RoundedRectangle(cornerRadius: 9, style: .continuous)
-            )
+    private var circle: some View {
+        Circle()
+            .fill(isOn ? AnyShapeStyle(.tint) : AnyShapeStyle(Color(nsColor: .labelColor).opacity(0.1)))
+            .frame(width: Self.circleSize, height: Self.circleSize)
+            .overlay {
+                Image(nsImage: icon)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: iconExtent, height: iconExtent)
+                    .foregroundStyle(isOn ? Color.white : Color(nsColor: .labelColor).opacity(0.75))
+                    // An icon.png has its own colors, which the tint does not reach.
+                    .saturation(isOn || icon.isTemplate ? 1 : 0)
+                    .opacity(isOn || icon.isTemplate ? 1 : 0.7)
+            }
             .overlay(alignment: .bottomTrailing) {
                 if let badge {
                     Image(systemName: badge)
-                        .font(.system(size: 13))
+                        .font(.system(size: 14))
                         .symbolRenderingMode(.palette)
                         .foregroundStyle(.white, record.state == .paused ? .gray : record.state.color)
-                        .offset(x: 5, y: 4)
+                        .offset(x: 3, y: 3)
                 }
             }
     }
@@ -90,5 +93,15 @@ struct PluginTile: View {
         case .failed, .unresponsive: record.state.symbolName
         case .disabled, .loading, .running: nil
         }
+    }
+}
+
+/// Gives a tile the small press-in of a Control Center button.
+private struct PressableStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.93 : 1)
+            .opacity(configuration.isPressed ? 0.8 : 1)
+            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
     }
 }

@@ -8,7 +8,7 @@ struct PanelView: View {
 
     private enum Layout {
         static let columns = 4
-        static let spacing: CGFloat = 8
+        static let spacing: CGFloat = 6
         static let padding: CGFloat = 14
         static let width = CGFloat(columns) * PluginTile.size.width + CGFloat(columns - 1) * spacing + 2 * padding
         /// Beyond this the tiles scroll. The half row shows that there is more.
@@ -16,7 +16,8 @@ struct PanelView: View {
 
         static func gridHeight(tiles: Int) -> CGFloat {
             let rows = CGFloat((tiles + columns - 1) / columns)
-            return min(rows, visibleRows) * (PluginTile.size.height + spacing) - spacing + 2 * padding
+            // The footer follows directly, so no padding below the tiles.
+            return min(rows, visibleRows) * (PluginTile.size.height + spacing) - spacing + padding
         }
     }
 
@@ -27,7 +28,6 @@ struct PanelView: View {
             } else {
                 grid
             }
-            Divider()
             footer
         }
         .frame(width: Layout.width)
@@ -55,7 +55,7 @@ struct PanelView: View {
                     )
                 }
             }
-            .padding(Layout.padding)
+            .padding([.horizontal, .top], Layout.padding)
         }
         .scrollBounceBehavior(.basedOnSize)
         .frame(height: Layout.gridHeight(tiles: plugins.records.count))
@@ -95,28 +95,20 @@ struct PanelView: View {
 
     private var footer: some View {
         HStack {
-            FooterButton(title: "Settings…", symbol: "gearshape", action: actions.showSettings)
+            Button(action: actions.showSettings) {
+                Image(systemName: "gearshape")
+                    .font(.system(size: 13))
+                    .foregroundStyle(Color(nsColor: .secondaryLabelColor))
+                    .frame(width: 26, height: 26)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help("Settings…")
+            .accessibilityLabel("Settings")
             Spacer()
         }
-        .padding(.horizontal, Layout.padding - 6)
-        .padding(.vertical, 8)
-    }
-}
-
-/// An icon with its name as the tooltip and for VoiceOver.
-private struct FooterButton: View {
-    let title: String
-    let symbol: String
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            Label(title, systemImage: symbol)
-                .labelStyle(.iconOnly)
-                .frame(width: 28, height: 24)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.borderless)
-        .help(title)
+        .padding(.horizontal, Layout.padding - 4)
+        .padding(.top, 2)
+        .padding(.bottom, 8)
     }
 }
