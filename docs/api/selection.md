@@ -20,7 +20,8 @@ sunmao.settings.bindHotkey("hotkey", async () => {
 });
 ```
 
-Rejects with `Accessibility permission is not granted to Sunmao`.
+Rejects with `Accessibility permission is not granted to Sunmao`,
+`code` `"accessibility-missing"`.
 
 ## Limits
 

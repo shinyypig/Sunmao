@@ -297,13 +297,19 @@ final class SettingsStore: @unchecked Sendable {
         try? set(definition.defaultValue, for: definition, plugin: id)
     }
 
+    func forgetSecrets(plugin id: String) {
+        lock.lock()
+        secrets.removeValue(forKey: id)
+        lock.unlock()
+        SecretStore.removeAll(plugin: id)
+    }
+
     /// Forgets the values of a plugin whose data folder is being deleted.
     func forget(plugin id: String) {
         lock.lock()
         cache.removeValue(forKey: id)
-        secrets.removeValue(forKey: id)
         lock.unlock()
-        SecretStore.removeAll(plugin: id)
+        forgetSecrets(plugin: id)
     }
 
     /// Calls `handler` with key and new value after each change to one of

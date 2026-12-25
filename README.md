@@ -40,7 +40,10 @@ To write a plugin, or to have an AI write one, start at
   no access to the system except through the host API, and each plugin
   declares the permissions it needs in a manifest.
 - Reading raw trackpad touches uses Apple's private MultitouchSupport
-  framework, loaded at run time. It can break with a macOS update.
+  framework, loaded at run time. Two smaller things are private too:
+  `_AXUIElementGetWindow`, to tell which window is which, and
+  `JSContextGroupSetExecutionTimeLimit`, to interrupt scripts. Any of them can
+  break with a macOS update.
 - Distributed outside the Mac App Store, because the sandbox rules out
   most of what the host does.
 

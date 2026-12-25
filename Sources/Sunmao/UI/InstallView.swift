@@ -72,6 +72,9 @@ final class InstallModel {
         alert.informativeText = L(
             "A plugin with the id %@ is already installed: version %@. Replacing it with “%@” %@ keeps its settings and data. It stays off until you have reviewed it and enable it again.",
             new.id, old.manifest?.version ?? "?", new.name, new.version)
+        if PluginManager.takesSecretsElsewhere(new, from: old) {
+            alert.informativeText += "\n\n" + L("It uses other network addresses than before, so passwords and keys saved for it are deleted.")
+        }
         alert.addButton(withTitle: L("Replace"))
         alert.addButton(withTitle: L("Cancel"))
         return alert.runModal() == .alertFirstButtonReturn

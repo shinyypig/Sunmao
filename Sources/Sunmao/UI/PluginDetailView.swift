@@ -117,9 +117,14 @@ struct PluginDetailView: View {
                     Text(description)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                Text(L("Version %@", manifest.version) + " · " + manifest.id)
+                Text(([L("Version %@", manifest.version), manifest.id] + [manifest.author].compactMap { $0 })
+                    .joined(separator: " · "))
                     .foregroundStyle(.secondary)
                     .textSelection(.enabled)
+                if let homepage = manifest.homepage.flatMap(URL.init), homepage.scheme == "https" {
+                    // The address itself, so that it is clear where it leads.
+                    Link(homepage.absoluteString, destination: homepage)
+                }
             }
         }
     }

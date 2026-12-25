@@ -18,9 +18,11 @@ Manifest: `"permissions": ["http"]`, and every host the plugin contacts under
   `"*"` and `"*.com"` are not accepted.
 - International names must be in punycode (`xn--...`), in the manifest and in
   the URL.
+- Do not list a wildcard over a domain that many people share, such as
+  `*.github.io`: it allows all of them.
 - An invalid entry is ignored, with a warning in the plugin's log.
 
-## fetch(url, options?) -> Promise<response>
+## request(url, options?) -> Promise<response>
 
 | Option | Default | |
 | --- | --- | --- |
@@ -45,7 +47,7 @@ The response:
 `text` and `json` are plain values, not functions as in browsers.
 
 ```js
-const response = await sunmao.http.fetch("https://api.example.com/items", {
+const response = await sunmao.http.request("https://api.example.com/items", {
   method: "POST",
   headers: { Authorization: "Bearer " + token },
   body: { name: "one" },

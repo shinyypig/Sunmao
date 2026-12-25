@@ -135,7 +135,8 @@ enum PluginInstaller {
         }
         var bytes = 0, count = 0
         for case let file as URL in files {
-            if file.lastPathComponent == ".git" { files.skipDescendants(); continue }
+            // Only the one that is left out of the copy.
+            if files.level == 1, file.lastPathComponent == ".git" { files.skipDescendants(); continue }
             let values = try file.resourceValues(forKeys: keys)
             // A link could pass off any file of the user's as the plugin's.
             guard values.isSymbolicLink != true else {

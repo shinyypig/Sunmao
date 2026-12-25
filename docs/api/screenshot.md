@@ -2,7 +2,10 @@
 
 Captures the screen. Results are image handles; see [image.md](image.md).
 
-- Manifest: `"permissions": ["screenshot"]`
+- Manifest: `"permissions": ["screenshot"]` for what the user picks each time:
+  `capture`, `select`, `selectRegion` and `selectWindow`. `fullScreen` and
+  `region`, which take a picture without the user noticing, need `"screen"`,
+  which includes the rest.
 - System permission: Screen Recording, granted to Sunmao by the user
 
 Every function returns a Promise. Invalid arguments throw immediately, before
@@ -11,7 +14,8 @@ a promise exists; everything else rejects it. With `await` inside one
 
 Rejections any function can produce:
 
-- `Screen Recording permission is not granted to Sunmao`
+- `Screen Recording permission is not granted to Sunmao`, `code`
+  `"screen-recording-missing"`
 - `could not start screencapture: ...`
 - `the captured image could not be read`
 
@@ -66,8 +70,8 @@ const image = await sunmao.screenshot.selectRegion();
 if (!image) return; // cancelled
 ```
 
-Also rejects with `another screenshot selection is already in progress`: only
-one selection, by any plugin, can be open at a time.
+Also rejects with `another screenshot selection is already in progress`, `code`
+`"busy"`: only one selection, by any plugin, can be open at a time.
 
 ## selectWindow() -> Promise<image | null>
 
@@ -81,7 +85,7 @@ const image = await sunmao.screenshot.selectWindow();
 
 ## fullScreen({display}) -> Promise<image>
 
-Captures one whole display without asking the user.
+Captures one whole display without asking the user. Permission `"screen"`.
 
 - `display` (number, default `0`): index of the display, `0` being the main one.
 
@@ -95,7 +99,7 @@ const second = await sunmao.screenshot.fullScreen({ display: 1 });
 
 ## region({x, y, width, height}) -> Promise<image>
 
-Captures a fixed rectangle without asking the user. All four fields are
+Captures a fixed rectangle without asking the user. Permission `"screen"`. All four fields are
 required, in points, with the origin at the top left of the main display and
 y pointing down. Displays left of or above the main one have negative
 coordinates.

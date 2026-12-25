@@ -4,7 +4,8 @@ Find, move and focus windows of other apps.
 
 Manifest: `"permissions": ["window"]`. The user must also have granted
 Sunmao the Accessibility permission. Without it every function throws
-`Accessibility permission is not granted to Sunmao`.
+`Accessibility permission is not granted to Sunmao`,
+`code` `"accessibility-missing"`.
 
 All functions are synchronous and throw on failure.
 

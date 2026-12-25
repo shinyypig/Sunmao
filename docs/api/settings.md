@@ -105,7 +105,8 @@ Throws `key must be a string` or
 
 ## all() -> {key: value}
 
-The current values of all settings, as a copy.
+The current values of all settings, as a copy. Without those of type `secret`,
+so that logging the settings does not log a password; read them with `get`.
 
 ```js
 const { city, unit } = sunmao.settings.all();
@@ -133,7 +134,7 @@ Throws the errors of `get`, and:
 ## onChange(key, callback) -> unsubscribe, onChange(callback) -> unsubscribe
 
 Calls `callback(value)` after the setting `key` changed or, without a key,
-`callback(key, value)` after any setting changed. Call the returned function
+`callback(key, value)` after any setting changed (`callback(key)` for a `secret`). Call the returned function
 to stop.
 
 Needed only for what does not read the setting anew each time: timers,

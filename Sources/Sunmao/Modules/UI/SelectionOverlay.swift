@@ -44,7 +44,7 @@ final class SelectionOverlay {
 
     /// Shows the overlay. `completion` is called once, on the main thread,
     /// with the result or nil when the user cancelled.
-    static func present(_ grabber: ScreenGrabber, edits: Bool, completion: @escaping (Result?) -> Void) {
+    static func present(_ grabber: ScreenGrabber, edits: Bool, owner: UUID? = nil, completion: @escaping (Result?) -> Void) {
         current?.finish(nil)
         let info = CGWindowListCopyWindowInfo(
             [.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
@@ -53,12 +53,14 @@ final class SelectionOverlay {
             candidates: candidates(from: info),
             edits: edits, completion: completion)
         current = overlay
+        overlay.owner = owner
         overlay.show()
     }
 
     /// Takes the overlay off the screen as if the user had cancelled.
-    static func dismiss() {
-        current?.finish(nil)
+    static func dismiss(owner: UUID) {
+        guard let current, current.owner == owner else { return }
+        current.finish(nil)
     }
 
     // MARK: Pure logic
@@ -113,6 +115,7 @@ final class SelectionOverlay {
     private(set) var stage = Stage.selecting
     /// The display the pointer is on, or the selection was started on.
     private var display: ScreenGrabber.Display?
+    private var owner: UUID?
     private var hovered: Candidate?
     private var dragStart: CGPoint?
     private var dragRect: CGRect?

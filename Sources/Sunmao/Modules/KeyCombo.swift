@@ -67,6 +67,15 @@ struct KeyCombo: Hashable {
             : modifiers
     }
 
+    /// Whether it may be a hot key: with cmd, ctrl or alt, or a function key.
+    /// Anything less is ordinary typing, which the `hotkey` permission promises
+    /// not to see, and which nobody could type any more.
+    var isAllowedAsHotKey: Bool {
+        !modifiers.isDisjoint(with: [.command, .control, .option]) || Self.functionKeys.contains(keyCode)
+    }
+
+    private static let fKeyCodes = Set((1...20).compactMap { keyCodes["f\($0)"] })
+
     /// Flags for a synthesized event, including the ones real hardware sets
     /// for the key itself. System shortcuts such as ctrl+left compare them.
     var eventFlags: CGEventFlags {

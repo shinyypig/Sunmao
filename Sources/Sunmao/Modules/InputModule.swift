@@ -192,7 +192,7 @@ final class InputModule: HostModule {
     private func requireAccessibility() throws {
         // Without it macOS drops posted events silently.
         guard Permission.accessibility.isGranted else {
-            throw PluginError(L("Accessibility permission is not granted to Sunmao"))
+            throw PluginError.accessibilityMissing
         }
     }
 

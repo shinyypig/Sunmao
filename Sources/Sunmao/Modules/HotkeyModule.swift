@@ -35,6 +35,9 @@ final class HotkeyModule: HostModule {
 
     private func register(_ string: String, _ callback: JSValue) throws -> Any {
         let combo = try KeyCombo(string)
+        guard combo.isAllowedAsHotKey else {
+            throw PluginError("hot key \"\(string)\" needs cmd, ctrl or alt; only function keys work without")
+        }
         let context = context
 
         // Carbon hot keys are main-thread only, and the caller needs the

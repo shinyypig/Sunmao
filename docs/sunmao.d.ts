@@ -30,10 +30,12 @@ type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
 interface SunmaoSettings {
   /** Throws for a key that the manifest does not declare. */
   get(key: string): any;
+  /** Without secrets. */
   all(): { [key: string]: any };
   set(key: string, value: boolean | number | string): void;
   onChange(key: string, callback: (value: any) => void): Undo;
-  onChange(callback: (key: string, value: any) => void): Undo;
+  /** `value` is missing for secrets. */
+  onChange(callback: (key: string, value?: any) => void): Undo;
   /** Keeps `callback` on the combo in a `hotkey` setting. Needs `hotkey`. */
   bindHotkey(key: string, callback: () => void): Undo;
 }
@@ -81,7 +83,7 @@ interface SunmaoApps {
   open(url: string): Promise<void>;
 }
 
-/** Permission `clipboard`. */
+/** Permission `clipboard`; for `writeText` and `writeImage` alone, `clipboardWrite`. */
 interface Clip {
   id: string;
   kind: "text" | "image" | "files";
@@ -96,14 +98,14 @@ interface Clip {
   bundleId: string | null;
 }
 interface SunmaoClipboard {
-  readText(): string | null;
+  readText(): Promise<string | null>;
   writeText(text: string): void;
-  readImage(): SunmaoImage | null;
+  readImage(): Promise<SunmaoImage | null>;
   writeImage(image: SunmaoImage): void;
   /** Not called for the plugin's own writes, nor for what is marked as secret. */
   onChange(callback: (change: { types: ("text" | "image" | "files")[] }) => void): Undo;
   /** Keeps the contents with their formatting as a file of the plugin. */
-  capture(): Clip | null;
+  capture(): Promise<Clip | null>;
   /** Several clips must be all texts or all files. */
   restore(clipId: string | string[], options?: { plain?: boolean }): void;
   clipImage(clipId: string): SunmaoImage;
@@ -144,7 +146,7 @@ interface SunmaoHotkey {
 
 /** Permission `http`. Only hosts in the manifest's `hosts`. */
 interface SunmaoHttp {
-  fetch(url: string, options?: {
+  request(url: string, options?: {
     method?: string;
     headers?: { [name: string]: string };
     /** Objects and arrays are sent as JSON. */
@@ -203,7 +205,7 @@ interface SunmaoPower {
   }): Undo;
 }
 
-/** Permission `screenshot`. Null when the user cancels. */
+/** Permission `screenshot`; for `fullScreen` and `region`, `screen`. Null when the user cancels. */
 interface SunmaoScreenshot {
   /** The complete interface, with annotations. Doing `action` is up to the plugin. */
   capture(options?: { shadow?: boolean }): Promise<{ action: "copy" | "save"; image: SunmaoImage } | null>;
@@ -339,3 +341,11 @@ declare function setTimeout(callback: (...none: any[]) => void, milliseconds?: n
 declare function setInterval(callback: (...none: any[]) => void, milliseconds: number): number;
 declare function clearTimeout(id: number | null | undefined): void;
 declare function clearInterval(id: number | null | undefined): void;
+
+/** What errors thrown by `sunmao` have besides `message`, which is always English. */
+interface Error {
+  /** In the user's language where there is a translation, for showing. */
+  userMessage?: string;
+  /** Only for errors to expect in ordinary use. Never changes. */
+  code?: "accessibility-missing" | "screen-recording-missing" | "busy" | "clip-missing" | "clipboard-denied" | "keychain";
+}

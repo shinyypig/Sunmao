@@ -30,9 +30,9 @@ enum PermissionCatalog {
             symbolName: "keyboard", kind: .sensitive
         ),
         PermissionInfo(
-            id: "screenshot", title: L("Capture the Screen"),
+            id: "screen", title: L("See the Screen"),
             explanation: L("Can take pictures of anything on your screen, at any time."),
-            symbolName: "camera.viewfinder", kind: .sensitive
+            symbolName: "eye", kind: .sensitive
         ),
         PermissionInfo(
             id: "clipboard", title: L("Read and Change the Clipboard"),
@@ -53,6 +53,16 @@ enum PermissionCatalog {
             id: "window", title: L("Manage Windows"),
             explanation: L("Can see the titles of all open windows, and move, resize and focus them."),
             symbolName: "macwindow.on.rectangle", kind: .sensitive
+        ),
+        PermissionInfo(
+            id: "screenshot", title: L("Take Screenshots"),
+            explanation: L("Can let you pick a window or an area, and gets the picture of what you picked."),
+            symbolName: "camera.viewfinder", kind: .ordinary
+        ),
+        PermissionInfo(
+            id: "clipboardWrite", title: L("Write to the Clipboard"),
+            explanation: L("Can put something on the clipboard. It does not see what is on it."),
+            symbolName: "square.and.pencil", kind: .ordinary
         ),
         PermissionInfo(
             id: "apps", title: L("See and Open Apps"),

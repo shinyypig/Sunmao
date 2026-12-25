@@ -115,7 +115,8 @@ final class PluginRuntime {
         for type in ModuleRegistry.all {
             if let permission = type.permission {
                 known.insert(permission)
-                guard context.hasPermission(permission) else {
+                if let lesser = type.lesserPermission { known.insert(lesser) }
+                guard context.hasPermission(permission) || type.lesserPermission.map(context.hasPermission) == true else {
                     let denied = makeDenied.call(withArguments: [type.name, permission])
                     sunmao.setObject(denied, forKeyedSubscript: type.name as NSString)
                     continue
@@ -200,7 +201,7 @@ final class PluginRuntime {
                 };
                 const console = {};
                 for (const level of ['debug', 'log', 'info', 'warn', 'error']) {
-                    console[level] = (...values) => native(level, values.map(format).join(' '));
+                    console[level] = (...values) => native(level, values.map(format).join(' ').slice(0, 16100));
                 }
                 globalThis.console = console;
             })

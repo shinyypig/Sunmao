@@ -30,7 +30,7 @@ enum SecretStore {
     private static func check(_ status: OSStatus) throws {
         guard status != errSecSuccess else { return }
         let reason = SecCopyErrorMessageString(status, nil) as String? ?? "error \(status)"
-        throw PluginError(L("the keychain refused: %@", reason))
+        throw PluginError("the keychain refused: \(reason)", code: .keychain, userMessage: L("the keychain refused: %@", reason))
     }
 
     /// An empty value removes the entry.

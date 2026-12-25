@@ -36,6 +36,10 @@ protocol HostModule: AnyObject {
     /// get this module, usually equal to `name`. `nil` means always available.
     static var permission: String? { get }
 
+    /// A lesser permission that also gives the module, but only a part of its
+    /// functions; the rest call `PluginContext.require(permission)`.
+    static var lesserPermission: String? { get }
+
     init(context: PluginContext)
 
     /// Add the module's functions to `namespace`. See `JSValue.setFunction`.
@@ -47,6 +51,7 @@ protocol HostModule: AnyObject {
 }
 
 extension HostModule {
+    static var lesserPermission: String? { nil }
     func teardown() {}
 }
 
@@ -72,6 +77,12 @@ final class PluginContext {
     /// running for `unresponsiveAfter` seconds, and with true when it returns
     /// after all. Set before the plugin starts.
     var responsivenessChanged: ((Bool) -> Void)?
+    /// Called, from any thread, when the plugin had to be interrupted several
+    /// times in a row: it would only go on like that.
+    var isHopeless: (() -> Void)?
+    private var interruptions = 0
+    private var wasInterrupted = false
+    private static let maxInterruptions = 3
 
     init(manifest: PluginManifest, directory: URL) {
         self.manifest = manifest
@@ -93,6 +104,12 @@ final class PluginContext {
         manifest.grantedPermissions.contains(name)
     }
 
+    func require(_ permission: String) throws {
+        guard hasPermission(permission) else {
+            throw PluginError("not allowed: add \"\(permission)\" to \"permissions\" in manifest.json")
+        }
+    }
+
     func log(_ level: LogStore.Level, _ message: String) {
         LogStore.shared.log(id, level, message)
     }
@@ -103,8 +120,11 @@ final class PluginContext {
         queue.async { [self] in
             guard isAlive else { return }
             setBusy(Date())
+            wasInterrupted = false
             work()
             setBusy(nil)
+            interruptions = wasInterrupted ? interruptions + 1 : 0
+            if interruptions == Self.maxInterruptions { isHopeless?() }
         }
     }
 
@@ -143,7 +163,7 @@ final class PluginContext {
                         pending.resolve?.call(withArguments: [])
                     }
                 case .failure(let error):
-                    let jsError = JSValue(newErrorFromMessage: error.localizedDescription, in: js) as Any
+                    let jsError = JSValue.error(error, in: js) as Any
                     pending.reject?.call(withArguments: [jsError])
                 }
             }
@@ -209,6 +229,7 @@ final class PluginContext {
     func shouldTerminateScript() -> Bool {
         guard isAlive else { return true }
         guard (busyDuration ?? 0) > PluginContext.scriptTimeLimit else { return false }
+        wasInterrupted = true
         log(.error, "interrupted: JavaScript ran for over \(Int(PluginContext.scriptTimeLimit)) seconds without returning")
         return true
     }
@@ -251,6 +272,16 @@ final class PluginContext {
 }
 
 extension JSValue {
+    /// The JavaScript `Error` for a Swift one: `message`, always English,
+    /// `userMessage` in the user's language, and `code` where there is one.
+    static func error(_ error: Error, in js: JSContext) -> JSValue? {
+        let plugin = error as? PluginError
+        let result = JSValue(newErrorFromMessage: plugin?.message ?? error.localizedDescription, in: js)
+        result?.setObject(error.localizedDescription, forKeyedSubscript: "userMessage" as NSString)
+        if let code = plugin?.code { result?.setObject(code.rawValue, forKeyedSubscript: "code" as NSString) }
+        return result
+    }
+
     /// Exposes a Swift closure as a JavaScript function on this object.
     ///
     /// The closure receives the call's arguments and returns a plain value
@@ -268,7 +299,7 @@ extension JSValue {
                 if let value = result as? JSValue { return value }
                 return JSValue(object: result, in: js)
             } catch {
-                js.exception = JSValue(newErrorFromMessage: error.localizedDescription, in: js)
+                js.exception = JSValue.error(error, in: js)
                 return JSValue(undefinedIn: js)
             }
         }

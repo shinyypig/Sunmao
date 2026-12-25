@@ -3,7 +3,7 @@ import JavaScriptCore
 
 /// `sunmao.http`: HTTP requests to the hosts the plugin's manifest declares.
 ///
-///     sunmao.http.fetch(url, {method, headers, body, timeout}) -> Promise<response>
+///     sunmao.http.request(url, {method, headers, body, timeout}) -> Promise<response>
 ///
 /// This is a security boundary. A plugin may hold screen contents or
 /// keystrokes, and the user judged it by the hosts in its manifest, so no
@@ -44,8 +44,8 @@ final class HTTPModule: HostModule {
 
     func install(into namespace: JSValue) {
         // Every failure, invalid arguments included, is a rejection, so that
-        // `fetch(...).catch(...)` sees them all.
-        namespace.setFunction("fetch") { [unowned self] arguments in
+        // `request(...).catch(...)` sees them all.
+        namespace.setFunction("request") { [unowned self] arguments in
             self.context.makePromise(in: JSContext.current()) { settle in
                 do {
                     let (request, timeout) = try self.makeRequest(arguments)

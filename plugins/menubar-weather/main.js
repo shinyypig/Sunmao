@@ -53,7 +53,7 @@ async function refresh() {
 
 async function load() {
   const { latitude, longitude, unit } = sunmao.settings.all();
-  const response = await sunmao.http.fetch(
+  const response = await sunmao.http.request(
     "https://api.open-meteo.com/v1/forecast" +
       `?latitude=${latitude}&longitude=${longitude}&current=temperature_2m&temperature_unit=${unit}`
   );

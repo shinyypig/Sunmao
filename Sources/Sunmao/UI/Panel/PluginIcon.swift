@@ -71,7 +71,12 @@ enum PluginIcon {
             kCGImageSourceCreateThumbnailWithTransform: true,
             kCGImageSourceThumbnailMaxPixelSize: Int((size * 2).rounded(.up)),
         ]
+        // Any folder can bring any picture, and a small file can unpack to an
+        // enormous one.
         guard let source = CGImageSourceCreateWithURL(file as CFURL, nil),
+              let info = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let width = info[kCGImagePropertyPixelWidth] as? Int, width <= 2048,
+              let height = info[kCGImagePropertyPixelHeight] as? Int, height <= 2048,
               let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
         else { return nil }
         let scale = size / CGFloat(max(image.width, image.height))

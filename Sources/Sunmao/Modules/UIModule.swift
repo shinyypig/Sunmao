@@ -56,9 +56,8 @@ final class UIModule: HostModule {
         namespace.setFunction("pick") { [unowned self] arguments in try self.pick(arguments) }
         namespace.setFunction("shelf") { [unowned self] arguments in try self.shelf(arguments) }
         namespace.setFunction("updateShelf") { [unowned self] arguments in
-            guard let list = arguments.value(at: 0), list.isArray else { throw PluginError("items must be an array") }
-            let count = Int(list.objectForKeyedSubscript("length").toUInt32())
-            let items = try self.shelfItems((0..<count).map { list.objectAtIndexedSubscript($0) })
+            guard let list = arguments.value(at: 0) else { throw PluginError("items must be an array") }
+            let items = try self.shelfItems(UIOptions.elements(of: list, "items"))
             DispatchQueue.main.async { [owner = self.owner] in ShelfPanel.update(items, owner: owner) }
             return nil
         }
@@ -230,7 +229,11 @@ final class UIModule: HostModule {
         }
         var item = ShelfItem(id: id, kind: kind)
         item.text = try fields.string("text") ?? ""
-        item.files = try fields.array("files")?.map { $0.toString() } ?? []
+        item.files = try fields.array("files")?.map { file in
+            // Asked first: not everything can be turned into a string.
+            guard file.isString else { throw PluginError("\(name).files must be an array of strings") }
+            return file.toString()
+        } ?? []
         item.clip = try fields.string("clip")
         item.imageText = try fields.string("imageText")
         // Limited, because converting a number too large for Int would trap.
@@ -240,7 +243,7 @@ final class UIModule: HostModule {
         item.length = try count("length")
         item.app = try fields.string("app")
         item.bundleId = try fields.string("bundleId")
-        item.date = try fields.number("date").map { Date(timeIntervalSince1970: $0 / 1000) }
+        item.date = try fields.number("date").map { Date(timeIntervalSince1970: min(max($0 / 1000, 0), 1e11)) }
         item.isPinned = fields["pinned"]?.toBool() ?? false
         return item
     }
@@ -282,7 +285,7 @@ final class UIModule: HostModule {
     private func statusItem(_ arguments: [JSValue]) throws -> Any? {
         let options = try UIOptions(arguments.value(at: 0), "options")
         var item = StatusItem(
-            title: try options.text("title"), symbol: try options.text("symbol"), clickID: nil, menuCallbackIDs: []
+            title: try options.text("title").map { String($0.prefix(200)) }, symbol: try options.text("symbol"), clickID: nil, menuCallbackIDs: []
         )
         try check(item)
         let onClick = try options.function("onClick")
@@ -329,7 +332,7 @@ final class UIModule: HostModule {
         guard var item = statusItems[id] else { throw PluginError("the status item was removed") }
         let changes = try UIOptions(arguments.value(at: 0), "changes")
 
-        if changes.isPresent("title") { item.title = try changes.text("title") }
+        if changes.isPresent("title") { item.title = try changes.text("title").map { String($0.prefix(200)) } }
         if changes.isPresent("symbol") { item.symbol = try changes.text("symbol") }
         try check(item)
         let menu = try changes.array("menu").map(parseMenu)

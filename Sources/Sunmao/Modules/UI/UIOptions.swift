@@ -60,12 +60,15 @@ struct UIOptions {
     }
 
     func array(_ name: String) throws -> [JSValue]? {
-        guard let value = self[name] else { return nil }
-        guard value.isArray else { throw PluginError("\(path)\(name) must be an array") }
+        try self[name].map { try Self.elements(of: $0, path + name) }
+    }
+
+    static func elements(of value: JSValue, _ name: String) throws -> [JSValue] {
+        guard value.isArray else { throw PluginError("\(name) must be an array") }
         let count = Int(value.objectForKeyedSubscript("length").toUInt32())
         // Checked before copying: a sparse array can claim any length.
-        guard count <= UIOptions.maxArrayCount else {
-            throw PluginError("\(path)\(name) has \(count) entries; the limit is \(UIOptions.maxArrayCount)")
+        guard count <= maxArrayCount else {
+            throw PluginError("\(name) has \(count) entries; the limit is \(maxArrayCount)")
         }
         return (0..<count).map { value.objectAtIndexedSubscript($0) }
     }

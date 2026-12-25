@@ -167,7 +167,7 @@ final class WindowModule: HostModule {
 
     private static func requireAccessibility() throws {
         guard Permission.accessibility.isGranted else {
-            throw PluginError(L("Accessibility permission is not granted to Sunmao"))
+            throw PluginError.accessibilityMissing
         }
     }
 

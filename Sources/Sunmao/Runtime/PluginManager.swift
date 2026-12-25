@@ -85,8 +85,9 @@ final class PluginManager {
             // Approve the manifest the user was shown, not the file as it is
             // now: if it changed in between, loading finds the difference
             // and refuses.
-            if let manifest = records.first(where: { $0.id == id })?.manifest {
+            if let record = records.first(where: { $0.id == id }), let manifest = record.manifest {
                 approved[id] = PluginManager.grants(of: manifest).sorted()
+                approvedFolders[id] = record.folder.lastPathComponent
             }
             enabled.insert(id)
             load(id)
@@ -106,8 +107,20 @@ final class PluginManager {
     /// True when enabling the plugin would grant it something the user has
     /// not approved before, so the permissions should be shown first.
     func needsReview(_ id: String) -> Bool {
-        guard let manifest = records.first(where: { $0.id == id })?.manifest else { return false }
-        return !PluginManager.grants(of: manifest).isSubset(of: approved[id] ?? [])
+        guard let record = records.first(where: { $0.id == id }), let manifest = record.manifest else { return false }
+        return approvedFolders[id] != record.folder.lastPathComponent
+            || !PluginManager.grants(of: manifest).isSubset(of: approvedGrants(id))
+    }
+
+    /// What the user approved, with the lesser permissions that are part of it.
+    private func approvedGrants(_ id: String) -> Set<String> {
+        var grants = Set(approved[id] ?? [])
+        for module in ModuleRegistry.all {
+            if let permission = module.permission, let lesser = module.lesserPermission, grants.contains(permission) {
+                grants.insert(lesser)
+            }
+        }
+        return grants
     }
 
     /// Everything a manifest asks for: permissions, and hosts as `host:<name>`.
@@ -120,6 +133,31 @@ final class PluginManager {
     private var approved: [String: [String]] {
         get { UserDefaults.standard.dictionary(forKey: Self.approvedKey) as? [String: [String]] ?? [:] }
         set { UserDefaults.standard.set(newValue, forKey: Self.approvedKey) }
+    }
+
+    /// The entry in the Plugins folder each approval was given to. Anybody can
+    /// write any id into a manifest; the approval is not for them.
+    private var approvedFolders: [String: String] {
+        get { UserDefaults.standard.dictionary(forKey: "approvedFolders") as? [String: String] ?? [:] }
+        set { UserDefaults.standard.set(newValue, forKey: "approvedFolders") }
+    }
+
+    /// Takes back everything the user allowed a plugin.
+    private func forgetApproval(_ id: String) {
+        enabled.remove(id)
+        approved[id] = nil
+        approvedFolders[id] = nil
+    }
+
+    /// A plugin whose entry is gone was removed by hand. Another one with the
+    /// same id must neither run by itself nor find the old one's passwords.
+    private func forgetRemoved(present: Set<String>) {
+        for (id, folder) in approvedFolders where !present.contains(folder) {
+            LogStore.shared.log("host", .info, "\(id) was removed from the plugins folder")
+            unload(id)
+            forgetApproval(id)
+            SettingsStore.shared.forgetSecrets(plugin: id)
+        }
     }
 
     func reloadAll() {
@@ -148,9 +186,11 @@ final class PluginManager {
         Paths.ensureDirectories()
         let id = candidate.manifest.id
         let old = installed(id)
-        enabled.remove(id)
-        approved[id] = nil
+        forgetApproval(id)
         unload(id)
+        if let old, Self.takesSecretsElsewhere(candidate.manifest, from: old) {
+            SettingsStore.shared.forgetSecrets(plugin: id)
+        }
         if let old {
             do {
                 try dispose(of: old)
@@ -175,6 +215,13 @@ final class PluginManager {
         return record
     }
 
+    /// Saved passwords were entered for the hosts the old version could reach.
+    /// One that reaches others gets none of them.
+    static func takesSecretsElsewhere(_ new: PluginManifest, from old: PluginRecord) -> Bool {
+        let hosts = { (manifest: PluginManifest?) in Set((manifest?.hosts ?? []).map { $0.lowercased() }) }
+        return !hosts(new).isSubset(of: hosts(old.manifest))
+    }
+
     /// Removes a plugin with everything Sunmao keeps for it: settings, data,
     /// log, and that it was enabled and approved.
     func remove(_ record: PluginRecord) throws {
@@ -183,8 +230,7 @@ final class PluginManager {
         // Without a usable manifest it is not known whose data to delete.
         if record.manifest != nil {
             let id = record.id
-            enabled.remove(id)
-            approved[id] = nil
+            forgetApproval(id)
             let forget = {
                 SettingsStore.shared.forget(plugin: id)
                 try? FileManager.default.removeItem(at: Paths.data.appendingPathComponent(id, isDirectory: true))
@@ -225,11 +271,19 @@ final class PluginManager {
         var found: [PluginRecord] = []
         var seen: Set<String> = []
 
-        let entries = (try? FileManager.default.contentsOfDirectory(
+        // Not readable at all is not the same as empty.
+        guard let entries = try? FileManager.default.contentsOfDirectory(
             at: Paths.plugins, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]
-        )) ?? []
+        ) else { return [] }
+        forgetRemoved(present: Set(entries.map(\.lastPathComponent)))
 
-        for folder in entries.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
+        // Approved ones first, so that a newcomer cannot take over their id.
+        let trusted = Set(approvedFolders.values)
+        let sorted = entries.sorted { a, b in
+            let (a, b) = (a.lastPathComponent, b.lastPathComponent)
+            return trusted.contains(a) != trusted.contains(b) ? trusted.contains(a) : a < b
+        }
+        for folder in sorted {
             let directory = folder.resolvingSymlinksInPath()
             var isDirectory: ObjCBool = false
             guard FileManager.default.fileExists(atPath: directory.path, isDirectory: &isDirectory),
@@ -262,7 +316,11 @@ final class PluginManager {
             }
         }
 
-        records = found
+        // Approved before the folder was part of it: it is this one.
+        for record in found where record.manifest != nil && approved[record.id] != nil && approvedFolders[record.id] == nil {
+            approvedFolders[record.id] = record.folder.lastPathComponent
+        }
+        records = found.sorted { $0.folder.lastPathComponent < $1.folder.lastPathComponent }
 
         let loadable = Set(found.filter { $0.manifest != nil }.map(\.id))
         for id in runtimes.keys where !loadable.contains(id) {
@@ -300,6 +358,11 @@ final class PluginManager {
     }
 
     private func filesChanged(_ paths: [String]) {
+        // Finder and git write files of their own, which are no change of the
+        // plugin. And FSEvents says /private/tmp where others say /tmp.
+        let paths = paths.filter { !($0 as NSString).lastPathComponent.hasPrefix(".") && !$0.contains("/.git/") }
+            .flatMap { $0.hasPrefix("/private/") ? [$0, String($0.dropFirst(8))] : [$0] }
+        guard !paths.isEmpty else { return }
         let before = records
         let changed = Set(before.filter { record in
             paths.contains { path in
@@ -346,7 +409,12 @@ final class PluginManager {
 
         // A plugin that edits its own manifest, or an update that widens it,
         // must not gain access without the user seeing it.
-        let added = PluginManager.grants(of: manifest).subtracting(approved[id] ?? []).sorted()
+        let added = PluginManager.grants(of: manifest).subtracting(approvedGrants(id)).sorted()
+        guard approvedFolders[id] == record.folder.lastPathComponent else {
+            enabled.remove(id)
+            setState(id, .disabled)
+            return
+        }
         guard added.isEmpty else {
             enabled.remove(id)
             let list = added.map { $0.hasPrefix("host:") ? "host " + $0.dropFirst(5) : $0 }.joined(separator: ", ")
@@ -370,6 +438,13 @@ final class PluginManager {
             DispatchQueue.main.async {
                 guard let self, let runtime, self.runtimes[id] === runtime else { return }
                 self.responsivenessChanged(id, isResponsive)
+            }
+        }
+        runtime.context.isHopeless = { [weak self, weak runtime] in
+            DispatchQueue.main.async {
+                guard let self, let runtime, self.runtimes[id] === runtime else { return }
+                self.unload(id)
+                self.setState(id, .failed(L("Stopped: it kept running without returning.")))
             }
         }
         let start: @MainActor @Sendable () -> Void = { [weak self, weak runtime] in

@@ -54,8 +54,8 @@ function isIgnored(app) {
   return app !== null && names.includes(app.toLowerCase());
 }
 
-function remember() {
-  const clip = sunmao.clipboard.capture();
+async function remember() {
+  const clip = await sunmao.clipboard.capture();
   if (!clip) return;
   if (isIgnored(clip.app) || (clip.kind === "text" && clip.text.trim() === "")) {
     save(entries); // drops the clip again
@@ -161,7 +161,7 @@ function paste(choice) {
     .then(() => use(choice))
     .catch((error) => {
       console.error(error);
-      sunmao.ui.hud(error.message);
+      sunmao.ui.hud(error.userMessage ?? error.message);
     });
 }
 
@@ -184,7 +184,11 @@ async function show() {
 const tidy = () => save(current());
 tidy();
 setInterval(tidy, 60 * 60 * 1000);
-sunmao.clipboard.onChange(remember);
+// One after the other, so that two quick copies stay in order.
+let remembering = Promise.resolve();
+sunmao.clipboard.onChange(() => {
+  remembering = remembering.then(remember).catch((error) => console.error(error));
+});
 sunmao.settings.onChange("readImages", readImages);
 sunmao.settings.bindHotkey("hotkey", show);
 readImages();

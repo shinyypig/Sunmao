@@ -2,22 +2,26 @@
 
 Reads, writes and watches the system clipboard.
 
-- Manifest: `"permissions": ["clipboard"]`
+- Manifest: `"permissions": ["clipboard"]`. A plugin that only puts something on
+  the clipboard asks for `"clipboardWrite"` instead, which gives `writeText`
+  and `writeImage` and does not let it see what the user copies.
 - System permission: none, but macOS may ask the user before letting Sunmao
-  read what another app copied. The read waits for the answer.
+  read what another app copied. The promise waits for the answer.
 
-These functions return their result directly, not a Promise.
+`readText`, `readImage` and `capture` return a Promise. The others return
+their result directly.
 
-## readText() -> string | null
+## readText() -> Promise<string | null>
 
 The clipboard's text, or `null` if it holds none.
 
 ```js
-const text = sunmao.clipboard.readText();
+const text = await sunmao.clipboard.readText();
 if (text !== null) console.log(text.length);
 ```
 
-Throws `reading the clipboard is turned off for Sunmao in System Settings`.
+Rejects with `reading the clipboard is turned off for Sunmao in System Settings`,
+`code` `"clipboard-denied"`.
 
 ## writeText(text)
 
@@ -30,16 +34,16 @@ sunmao.clipboard.writeText("hello");
 Throws `text must be a string` (convert numbers with `String(n)`) or
 `could not write to the clipboard`.
 
-## readImage() -> image | null
+## readImage() -> Promise<image | null>
 
 The clipboard's image as a handle (see [image.md](image.md)), or `null` if it
 holds none. An image file copied in Finder is a file, not an image: `null`.
 
 ```js
-const image = sunmao.clipboard.readImage();
+const image = await sunmao.clipboard.readImage();
 ```
 
-Throws like `readText`.
+Rejects like `readText`.
 
 ## writeImage(image)
 
@@ -60,8 +64,8 @@ array with any of `"text"`, `"image"` and `"files"`; it is empty if the
 contents are something else. Call the returned function to stop.
 
 ```js
-const unsubscribe = sunmao.clipboard.onChange(({ types }) => {
-  if (types.includes("text")) console.log(sunmao.clipboard.readText());
+const unsubscribe = sunmao.clipboard.onChange(async ({ types }) => {
+  if (types.includes("text")) console.log(await sunmao.clipboard.readText());
 });
 ```
 
@@ -77,7 +81,7 @@ Not reported:
   `org.nspasteboard.TransientType`).
 - The clipboard being emptied.
 
-## capture() -> clip | null
+## capture() -> Promise<clip | null>
 
 Keeps the current contents, with their formatting, as a file in the plugin's
 data folder, and describes them:
@@ -96,11 +100,14 @@ data folder, and describes them:
 password manager, or is larger than 20 MB.
 
 ```js
-sunmao.clipboard.onChange(() => {
-  const clip = sunmao.clipboard.capture();
+sunmao.clipboard.onChange(async () => {
+  const clip = await sunmao.clipboard.capture();
   if (clip) console.log(clip.kind, clip.app);
 });
 ```
+
+Two captures can finish in a different order than they began. Wait for one
+before starting the next where the order matters.
 
 ## restore(clipId, {plain = false})
 
@@ -109,7 +116,7 @@ several clips on it together: texts joined by line breaks, without formatting,
 or files as one selection. `plain` drops the formatting of a text, and
 turns files into their paths. Not reported to the plugin's own `onChange`.
 
-Throws `there is no clip with this id` and `only texts, or only files, can be
+Throws `there is no clip with this id` (`code` `"clip-missing"`) and `only texts, or only files, can be
 put on the clipboard together`.
 
 ## clipImage(clipId) -> image
@@ -123,6 +130,7 @@ Throws `there is no image clip with this id`.
 
 Deletes all of the plugin's clips except these. Clips are never deleted
 otherwise, so call it whenever one is no longer needed, and once at the start.
+A clip whose `capture` has not finished yet is kept too.
 
 ## Limits
 

@@ -44,6 +44,7 @@ for (const folder of folders.filter((folder) => fs.existsSync(path.join(folder, 
   }
 
   const used = new Set();
+  const calls = new Set();
   const texts = new Set([manifest.name, manifest.description]);
   for (const setting of manifest.settings ?? []) {
     texts.add(setting.title).add(setting.description).add(setting.placeholder);
@@ -52,6 +53,9 @@ for (const folder of folders.filter((folder) => fs.existsSync(path.join(folder, 
   texts.delete(undefined);
   (function visit(node) {
     if (ts.isPropertyAccessExpression(node) && node.expression.getText?.() === "sunmao") used.add(node.name.text);
+    if (ts.isPropertyAccessExpression(node) && node.expression.getText?.().startsWith("sunmao.")) {
+      calls.add(`${node.expression.getText()}.${node.name.text}`.slice("sunmao.".length));
+    }
     if (ts.isPropertyAccessExpression(node) && node.name.text === "bindHotkey") used.add("hotkey");
     if (ts.isCallExpression(node) && node.expression.getText() === "sunmao.translate") {
       if (ts.isStringLiteralLike(node.arguments[0])) texts.add(node.arguments[0].text);
@@ -60,6 +64,14 @@ for (const folder of folders.filter((folder) => fs.existsSync(path.join(folder, 
     ts.forEachChild(node, visit);
   })(program.getSourceFile(main));
   const permissions = manifest.permissions ?? [];
+  // Two namespaces have a lesser permission for a part of their functions.
+  const calledBeyond = (namespace, harmless) =>
+    [...calls].some((call) => call.startsWith(namespace + ".") && !harmless.includes(call.split(".")[1]));
+  if (used.delete("clipboard")) used.add(calledBeyond("clipboard", ["writeText", "writeImage"]) ? "clipboard" : "clipboardWrite");
+  if (["fullScreen", "region"].some((name) => calls.has(`screenshot.${name}`))) {
+    used.delete("screenshot");
+    used.add("screen");
+  }
   for (const name of used) {
     if (!free.includes(name) && !permissions.includes(name)) found.push(`manifest.json: uses "${name}" without the permission`);
   }

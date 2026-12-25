@@ -4,39 +4,43 @@ import UniformTypeIdentifiers
 
 /// `sunmao.clipboard`: the general pasteboard.
 ///
-///     sunmao.clipboard.readText()          -> string | null
+///     sunmao.clipboard.readText()          -> Promise<string | null>
 ///     sunmao.clipboard.writeText(text)
-///     sunmao.clipboard.readImage()         -> image | null
+///     sunmao.clipboard.readImage()         -> Promise<image | null>
 ///     sunmao.clipboard.writeImage(image)
 ///     sunmao.clipboard.onChange(callback)  -> unsubscribe
-///     sunmao.clipboard.capture()           -> clip | null
+///     sunmao.clipboard.capture()           -> Promise<clip | null>
 ///     sunmao.clipboard.restore(clipId | clipIds, {plain})
 ///     sunmao.clipboard.clipImage(clipId)   -> image
 ///     sunmao.clipboard.keepClips(clipIds)
 ///
-/// Reads and writes return a result, so they wait for the main queue. That
-/// is safe because the main queue never waits for a plugin queue.
+/// Writes wait for the main queue, which is safe because that never waits for
+/// a plugin queue.
 final class ClipboardModule: HostModule {
     static let name = "clipboard"
     static let permission: String? = "clipboard"
+    /// Putting something on the clipboard is harmless next to reading it.
+    static let lesserPermission: String? = "clipboardWrite"
 
     private let context: PluginContext
     /// Identifies this plugin's subscriptions to the shared watcher.
     private let owner = UUID()
     /// Callbacks by subscription. Only touched on the plugin queue.
     private var callbacks: [UUID: JSValue] = [:]
+    /// Clips on their way to the plugin, which cannot name them as ones to
+    /// keep yet. Only touched on the plugin queue.
+    private var arriving: Set<String> = []
 
     init(context: PluginContext) {
         self.context = context
     }
 
     func install(into namespace: JSValue) {
-        namespace.setFunction("readText") { _ in
-            let text = try DispatchQueue.main.sync { () throws -> String? in
-                try ClipboardModule.checkReadable()
-                return NSPasteboard.general.string(forType: .string)
-            }
-            return text ?? NSNull()
+        // Reading returns promises: macOS may ask the user first, and large
+        // contents take time. The plugin is not to stand still meanwhile.
+        namespace.setFunction("readText") { [unowned self] _ in
+            try self.context.require("clipboard")
+            return try self.read({ $0.string(forType: .string) }) { $0 }
         }
 
         namespace.setFunction("writeText") { [unowned self] arguments in
@@ -46,14 +50,13 @@ final class ClipboardModule: HostModule {
         }
 
         namespace.setFunction("readImage") { [unowned self] _ in
-            let data = try DispatchQueue.main.sync { () throws -> Data? in
-                try ClipboardModule.checkReadable()
-                let pasteboard = NSPasteboard.general
-                return PasteboardContent.imageType(in: pasteboard.types ?? [])
-                    .flatMap { pasteboard.data(forType: $0) }
+            try self.context.require("clipboard")
+            let images = self.context.images
+            return try self.read({ pasteboard in
+                PasteboardContent.imageType(in: pasteboard.types ?? []).flatMap { pasteboard.data(forType: $0) }
+            }) { data in
+                ImageFile.decode(data).map { images.add($0.image, scale: $0.scale ?? 1) }
             }
-            guard let data, let (image, scale) = ImageFile.decode(data) else { return NSNull() }
-            return self.context.images.add(image, scale: scale ?? 1)
         }
 
         namespace.setFunction("writeImage") { [unowned self] arguments in
@@ -69,23 +72,29 @@ final class ClipboardModule: HostModule {
 
         let clips = ClipStore(dataDirectory: context.dataDirectory)
 
-        namespace.setFunction("capture") { _ in
-            let (contents, app) = try DispatchQueue.main.sync { () throws -> (ClipStore.Contents?, NSRunningApplication?) in
-                try ClipboardModule.checkReadable()
-                return (ClipStore.read(.general), NSWorkspace.shared.frontmostApplication)
+        namespace.setFunction("capture") { [unowned self] _ in
+            try self.context.require("clipboard")
+            let id = UUID().uuidString
+            self.arriving.insert(id)
+            // Runs right before the promise settles, on the same queue.
+            let arrived = { [weak self] in _ = self?.arriving.remove(id) }
+            return try self.read({ pasteboard in
+                ClipStore.read(pasteboard).map { ($0, NSWorkspace.shared.frontmostApplication) }
+            }, before: arrived) { contents, app in
+                guard var clip = try clips.add(contents, id: id) else { return nil }
+                clip["app"] = app?.localizedName ?? NSNull()
+                clip["bundleId"] = app?.bundleIdentifier ?? NSNull()
+                return clip
             }
-            guard let contents, var clip = try clips.add(contents) else { return NSNull() }
-            clip["app"] = app?.localizedName ?? NSNull()
-            clip["bundleId"] = app?.bundleIdentifier ?? NSNull()
-            return clip
         }
 
         namespace.setFunction("restore") { [unowned self] arguments in
+            try self.context.require("clipboard")
             var ids = arguments.value(at: 0)?.isArray == true ? arguments[0].toArray() as? [String] ?? [] : []
             if ids.isEmpty { ids = [try arguments.string(at: 0, "clipId")] }
             let plain = arguments.value(at: 1)?.objectForKeyedSubscript("plain")?.toBool() ?? false
             let all = try ids.map { id in
-                guard let contents = clips.contents(id) else { throw PluginError(L("there is no clip with this id")) }
+                guard let contents = clips.contents(id) else { throw PluginError.clipMissing }
                 return contents
             }
             guard let contents = ClipStore.combined(all) else {
@@ -96,6 +105,7 @@ final class ClipboardModule: HostModule {
         }
 
         namespace.setFunction("clipImage") { [unowned self] arguments in
+            try self.context.require("clipboard")
             let contents = clips.contents(try arguments.string(at: 0, "clipId"))
             guard let data = contents?.items.first?[NSPasteboard.PasteboardType.png.rawValue],
                   let (image, scale) = ImageFile.decode(data)
@@ -103,15 +113,17 @@ final class ClipboardModule: HostModule {
             return self.context.images.add(image, scale: scale ?? 1)
         }
 
-        namespace.setFunction("keepClips") { arguments in
+        namespace.setFunction("keepClips") { [unowned self] arguments in
+            try self.context.require("clipboard")
             guard let ids = arguments.value(at: 0), ids.isArray, let ids = ids.toArray() as? [String] else {
                 throw PluginError("clipIds must be an array of strings")
             }
-            clips.keepOnly(Set(ids))
+            clips.keepOnly(Set(ids).union(self.arriving))
             return nil
         }
 
         namespace.setFunction("onChange") { [unowned self] arguments in
+            try self.context.require("clipboard")
             let id = UUID()
             self.callbacks[id] = try arguments.function(at: 0, "callback")
             let context = self.context
@@ -138,6 +150,32 @@ final class ClipboardModule: HostModule {
         DispatchQueue.main.async { ClipboardWatcher.shared.removeAll(owner: owner) }
     }
 
+    /// Reads on the main queue, works on the result on a background queue, and
+    /// resolves with what comes out of it, or null.
+    private func read<T>(
+        _ read: @escaping (NSPasteboard) -> T?, before: @escaping () -> Void = {},
+        _ finish: @escaping (T) throws -> Any?
+    ) throws -> JSValue {
+        let context = context
+        return context.makePromise(in: JSContext.current()) { settlePromise in
+            let settle: (Swift.Result<Any?, Error>) -> Void = { result in
+                context.perform(before)
+                settlePromise(result)
+            }
+            DispatchQueue.main.async {
+                do {
+                    try ClipboardModule.checkReadable()
+                } catch {
+                    return settle(.failure(error))
+                }
+                guard let contents = read(.general) else { return settle(.success(NSNull())) }
+                DispatchQueue.global(qos: .userInitiated).async {
+                    settle(Swift.Result { try finish(contents) ?? NSNull() })
+                }
+            }
+        }
+    }
+
     private func write(_ body: @escaping (NSPasteboard) -> Bool) throws {
         let owner = owner
         let written = DispatchQueue.main.sync {
@@ -154,7 +192,9 @@ final class ClipboardModule: HostModule {
     /// of pretending that it is empty.
     private static func checkReadable() throws {
         if NSPasteboard.general.accessBehavior == .alwaysDeny {
-            throw PluginError("reading the clipboard is turned off for Sunmao in System Settings")
+            throw PluginError(
+                "reading the clipboard is turned off for Sunmao in System Settings", code: .clipboardDenied,
+                userMessage: L("reading the clipboard is turned off for Sunmao in System Settings"))
         }
     }
 }

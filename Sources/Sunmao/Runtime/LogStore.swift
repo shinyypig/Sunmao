@@ -57,8 +57,33 @@ final class LogStore: @unchecked Sendable {
         return formatter
     }()
 
+    /// Longer messages are cut, and more lines a second are left out: a
+    /// plugin must not be able to fill the memory or the disk.
+    static let maxLength = 16_000
+    private static let maxLinesPerSecond = 500
+    private static let maxFileSize: UInt64 = 5_000_000
+    private let rateLock = NSLock()
+    private var rates: [String: (second: Int, lines: Int)] = [:]
+    /// Set while a notification is on its way to the main queue.
+    private var isNotifying = false
+
     func log(_ source: String, _ level: Level, _ message: String) {
         let date = Date()
+        rateLock.lock()
+        let second = Int(date.timeIntervalSinceReferenceDate)
+        let lines = rates[source].map { $0.second == second ? $0.lines + 1 : 1 } ?? 1
+        rates[source] = (second, lines)
+        rateLock.unlock()
+        guard lines <= Self.maxLinesPerSecond + 1 else { return }
+        if lines > Self.maxLinesPerSecond {
+            append(source, .warn, "too many lines, leaving out the rest of this second", date)
+        } else {
+            append(source, level, message.utf16.count > Self.maxLength
+                ? message.prefix(Self.maxLength) + "… (cut)" : message, date)
+        }
+    }
+
+    private func append(_ source: String, _ level: Level, _ message: String, _ date: Date) {
         queue.async { [self] in
             entries.append(Entry(id: nextID, date: date, source: source, level: level, message: message))
             nextID += 1
@@ -68,11 +93,31 @@ final class LogStore: @unchecked Sendable {
                 counts[source]! -= 1
             }
             let line = "\(formatter.string(from: date)) [\(level.rawValue)] \(message)\n"
-            handle(for: source)?.write(Data(line.utf8))
-            DispatchQueue.main.async {
+            write(line, source)
+            guard !isNotifying else { return }
+            isNotifying = true
+            DispatchQueue.main.async { [self] in
+                queue.async { self.isNotifying = false }
                 NotificationCenter.default.post(name: LogStore.didChange, object: nil)
             }
         }
+    }
+
+    /// Starts the file over when it has become too large, keeping the one
+    /// before as `<source>.old.log`.
+    private func write(_ line: String, _ source: String) {
+        guard let handle = handle(for: source) else { return }
+        try? handle.write(contentsOf: Data(line.utf8))
+        guard let size = try? handle.offset(), size > Self.maxFileSize else { return }
+        try? handle.close()
+        handles[source] = nil
+        let file = LogStore.fileURL(for: source), old = Self.oldFileURL(for: source)
+        try? FileManager.default.removeItem(at: old)
+        try? FileManager.default.moveItem(at: file, to: old)
+    }
+
+    private static func oldFileURL(for source: String) -> URL {
+        Paths.logs.appendingPathComponent("\(source).old.log")
     }
 
     /// The buffered entries, optionally for a single source, oldest first.
@@ -91,6 +136,7 @@ final class LogStore: @unchecked Sendable {
             LogStore.setLevel(nil, for: source)
             try? handles.removeValue(forKey: source)?.close()
             try? FileManager.default.removeItem(at: LogStore.fileURL(for: source))
+            try? FileManager.default.removeItem(at: Self.oldFileURL(for: source))
             DispatchQueue.main.async {
                 NotificationCenter.default.post(name: LogStore.didChange, object: nil)
             }

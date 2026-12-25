@@ -8,7 +8,8 @@ Manifest permission: `"hotkey"`. No macOS permission needed.
 Users want to choose their own shortcuts. Declare each one as a setting of type
 `hotkey` and use [`sunmao.settings.bindHotkey`](settings.md), which calls
 `register` and follows the user's changes. Call `register` directly only for
-hot keys that exist for a moment, such as Escape while something is on screen.
+hot keys that exist for a moment, such as `ctrl+escape` while something is on
+screen.
 
 ## register(combo, callback) -> unregister
 
@@ -29,6 +30,7 @@ Throws when:
 
 - `combo must be a string`, `callback must be a function`
 - `invalid key combo "...": ...` the message says what is wrong
+- `hot key "..." needs cmd, ctrl or alt; only function keys work without`
 - `hot key "..." is already registered by this plugin` / `by the plugin "id"`
 - `hot key "..." is already taken by another app`
 - `macOS refused the hot key "..." (error n)`
@@ -70,9 +72,9 @@ is the key where a US keyboard has Q.
 
 ## Limits
 
-- Include `cmd`, `ctrl` or `alt` unless the key is a function key. A bare
-  `"a"` or `"shift+a"` is accepted, but nobody could type that letter in any
-  app until it is unregistered.
+- A hot key has `cmd`, `ctrl` or `alt`, unless the key is a function key. Bare
+  keys and those with only `shift` are what people type, which a plugin with
+  this permission is not to see.
 - `register` detects another app only if that app claimed the combo
   exclusively, which few do. Otherwise both apps react.
 - A combo that is also a macOS shortcut (System Settings > Keyboard >

@@ -20,7 +20,7 @@ final class SelectionModule: HostModule {
             let copies = try UIOptions(arguments.value(at: 0), "options").bool("copy") ?? true
             return self.context.makePromise(in: JSContext.current()) { settle in
                 guard Permission.accessibility.isGranted else {
-                    return settle(.failure(PluginError(L("Accessibility permission is not granted to Sunmao"))))
+                    return settle(.failure(PluginError.accessibilityMissing))
                 }
                 // Sunmao's own windows are left alone: asking would run AppKit
                 // code off the main thread.

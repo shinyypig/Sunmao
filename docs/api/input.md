@@ -4,7 +4,8 @@ Synthesizes mouse and keyboard events, as if the user had made them.
 
 Manifest permission: `"input"`. macOS permission: Accessibility. Without it,
 every function except `position` throws
-`Accessibility permission is not granted to Sunmao`.
+`Accessibility permission is not granted to Sunmao`,
+`code` `"accessibility-missing"`.
 
 Coordinates are global, in points: origin at the top left of the main
 display, y down. Displays left of or above the main one have negative

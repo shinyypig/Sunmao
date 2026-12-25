@@ -43,7 +43,9 @@ final class SettingsModule: HostModule {
         }
 
         namespace.setFunction("all") { [unowned self] _ in
-            self.definitions.mapValues { SettingsStore.shared.value(for: $0, plugin: id).plain }
+            // Without secrets: whoever logs all settings would log those too.
+            self.definitions.filter { $0.value.kind != .secret }
+                .mapValues { SettingsStore.shared.value(for: $0, plugin: id).plain }
         }
 
         namespace.setFunction("set") { [unowned self] arguments in
@@ -119,7 +121,9 @@ final class SettingsModule: HostModule {
                     if let wanted = callback.key {
                         if wanted == key { callback.function.call(withArguments: [plain]) }
                     } else {
-                        callback.function.call(withArguments: [key, plain])
+                        // The same goes for listening to everything.
+                        let isSecret = self.definitions[key]?.kind == .secret
+                        callback.function.call(withArguments: isSecret ? [key] : [key, plain])
                     }
                 }
             }

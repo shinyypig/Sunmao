@@ -27,6 +27,9 @@ struct PluginManifest: Decodable, Equatable {
     /// The host API version the plugin was written against.
     let apiVersion: Int
     var description: String?
+    var author: String?
+    /// Where to read about the plugin. Shown if it is an https address.
+    var homepage: String?
     /// An SF Symbol name shown for the plugin. A file `icon.png` in the
     /// plugin folder takes precedence.
     var icon: String?
@@ -86,7 +89,10 @@ struct PluginManifest: Decodable, Equatable {
         guard id != "host" else {
             throw PluginError("manifest.json: id \"host\" is reserved")
         }
-        guard apiVersion >= 1, apiVersion <= PluginManifest.currentAPIVersion else {
+        guard apiVersion <= PluginManifest.currentAPIVersion else {
+            throw PluginError(L("This plugin needs a newer version of Sunmao."))
+        }
+        guard apiVersion >= 1 else {
             throw PluginError(
                 "manifest.json: apiVersion \(apiVersion) is not supported (this host implements \(PluginManifest.currentAPIVersion))"
             )
@@ -116,8 +122,50 @@ struct PluginManifest: Decodable, Equatable {
 }
 
 /// An error whose message is meant to be shown to the plugin author as is.
+///
+/// Errors a plugin has to expect in ordinary use, and may want to tell apart,
+/// have a `code`, which never changes, and a text in the user's language for
+/// showing. `message` is always English.
 struct PluginError: LocalizedError {
+    enum Code: String {
+        case accessibilityMissing = "accessibility-missing"
+        case screenRecordingMissing = "screen-recording-missing"
+        case busy
+        case clipMissing = "clip-missing"
+        case clipboardDenied = "clipboard-denied"
+        case keychain
+    }
+
     let message: String
-    init(_ message: String) { self.message = message }
-    var errorDescription: String? { message }
+    var code: Code?
+    var userMessage: String?
+
+    init(_ message: String, code: Code? = nil, userMessage: String? = nil) {
+        self.message = message
+        self.code = code
+        self.userMessage = userMessage
+    }
+
+    /// What Sunmao's own interface shows.
+    var errorDescription: String? { userMessage ?? message }
+
+    static var accessibilityMissing: PluginError {
+        PluginError("Accessibility permission is not granted to Sunmao", code: .accessibilityMissing,
+                    userMessage: L("Accessibility permission is not granted to Sunmao"))
+    }
+
+    static var screenRecordingMissing: PluginError {
+        PluginError("Screen Recording permission is not granted to Sunmao", code: .screenRecordingMissing,
+                    userMessage: L("Screen Recording permission is not granted to Sunmao"))
+    }
+
+    static var selectionBusy: PluginError {
+        PluginError("another screenshot selection is already in progress", code: .busy,
+                    userMessage: L("another screenshot selection is already in progress"))
+    }
+
+    static var clipMissing: PluginError {
+        PluginError("there is no clip with this id", code: .clipMissing,
+                    userMessage: L("there is no clip with this id"))
+    }
 }

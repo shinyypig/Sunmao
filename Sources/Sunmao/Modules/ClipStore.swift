@@ -87,12 +87,11 @@ struct ClipStore {
     // MARK: Files, on the plugin queue
 
     /// Returns the description for JavaScript, or nil if it is too large.
-    func add(_ contents: Contents) throws -> [String: Any]? {
+    func add(_ contents: Contents, id: String) throws -> [String: Any]? {
         var contents = contents
         var result: [String: Any] = ["kind": contents.kind.rawValue]
         var hash = SHA256()
         hash.update(data: Data(contents.kind.rawValue.utf8))
-        let id = UUID().uuidString
 
         switch contents.kind {
         case .text:

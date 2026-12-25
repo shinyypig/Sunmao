@@ -13,13 +13,17 @@ import JavaScriptCore
 ///     sunmao.screenshot.region({x, y, width, height}) -> Promise<image>
 final class ScreenshotModule: HostModule {
     static let name = "screenshot"
-    static let permission: String? = "screenshot"
+    /// Everything, also without the user noticing.
+    static let permission: String? = "screen"
+    /// Only what the user picks each time.
+    static let lesserPermission: String? = "screenshot"
 
     private let context: PluginContext
     /// Captures in progress. Only touched on the plugin queue.
     private var running: [UUID: Process] = [:]
     /// True while this plugin has the selection overlay up.
     private var isSelecting = false
+    private let owner = UUID()
 
     init(context: PluginContext) {
         self.context = context
@@ -45,6 +49,7 @@ final class ScreenshotModule: HostModule {
         }
 
         namespace.setFunction("fullScreen") { [unowned self] arguments in
+            try self.context.require("screen")
             let displays = DisplayGeometry.displays()
             var index = 0
             if let options = arguments.value(at: 0) {
@@ -66,6 +71,7 @@ final class ScreenshotModule: HostModule {
         }
 
         namespace.setFunction("region") { [unowned self] arguments in
+            try self.context.require("screen")
             guard let frame = arguments.value(at: 0), frame.isObject else {
                 throw PluginError("region must be an object {x, y, width, height}")
             }
@@ -98,7 +104,7 @@ final class ScreenshotModule: HostModule {
         running.removeAll()
         if isSelecting {
             isSelecting = false
-            DispatchQueue.main.async { SelectionOverlay.dismiss() }
+            DispatchQueue.main.async { [owner] in SelectionOverlay.dismiss(owner: owner) }
         }
     }
 
@@ -120,15 +126,15 @@ final class ScreenshotModule: HostModule {
     private func select(shadow: Bool, edits: Bool) -> JSValue {
         context.makePromise(in: JSContext.current()) { settle in
             guard Permission.screenRecording.isGranted else {
-                settle(.failure(PluginError(L("Screen Recording permission is not granted to Sunmao"))))
+                settle(.failure(PluginError.screenRecordingMissing))
                 return
             }
             guard InteractiveSelection.begin() else {
-                settle(.failure(PluginError(L("another screenshot selection is already in progress"))))
+                settle(.failure(PluginError.selectionBusy))
                 return
             }
             isSelecting = true
-            let context = self.context
+            let context = self.context, owner = self.owner
             Task { @MainActor [weak self] in
                 let grabber: ScreenGrabber
                 do {
@@ -140,7 +146,7 @@ final class ScreenshotModule: HostModule {
                     return
                 }
                 guard context.isAlive else { return InteractiveSelection.end() }
-                SelectionOverlay.present(grabber, edits: edits) { result in
+                SelectionOverlay.present(grabber, edits: edits, owner: owner) { result in
                     InteractiveSelection.end()
                     context.perform { self?.isSelecting = false }
                     guard let result else { return settle(.success(NSNull())) }
@@ -159,11 +165,11 @@ final class ScreenshotModule: HostModule {
     private func capture(_ mode: [String], interactive: Bool) -> JSValue {
         context.makePromise(in: JSContext.current()) { settle in
             guard Permission.screenRecording.isGranted else {
-                settle(.failure(PluginError(L("Screen Recording permission is not granted to Sunmao"))))
+                settle(.failure(PluginError.screenRecordingMissing))
                 return
             }
             guard !interactive || InteractiveSelection.begin() else {
-                settle(.failure(PluginError(L("another screenshot selection is already in progress"))))
+                settle(.failure(PluginError.selectionBusy))
                 return
             }
             self.run(mode, interactive: interactive, settle)

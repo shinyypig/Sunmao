@@ -22,9 +22,8 @@ enum HotkeyText {
         guard let string = string(keyCode: keyCode, modifiers: modifiers), let combo = try? KeyCombo(string) else {
             return .refuse(L("This key cannot be used in a shortcut."))
         }
-        // Without a modifier the key could no longer be typed anywhere.
-        guard !combo.modifiers.isEmpty || functionKeys.contains(keyCode) else {
-            return .refuse(L("Hold ⌘, ⌃, ⌥ or ⇧ as well."))
+        guard combo.isAllowedAsHotKey else {
+            return .refuse(L("Hold ⌘, ⌃ or ⌥ as well."))
         }
         return .record(string)
     }

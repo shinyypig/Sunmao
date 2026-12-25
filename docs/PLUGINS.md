@@ -34,14 +34,16 @@ my-plugin/
 
 | Field | Required | Meaning |
 | --- | --- | --- |
-| `id` | yes | Unique and stable. Lowercase letters, digits, `-` and `.`. |
+| `id` | yes | Unique and stable. Lowercase letters, digits, `-` and `.`. Put your GitHub name in front if you publish it, as in `jane.window-tiler`: two plugins with the same id cannot be installed together. |
 | `name` | yes | Shown to the user. |
 | `version` | yes | Any string; semantic versions are customary. |
 | `apiVersion` | yes | `1`. |
 | `description` | no | Shown when the user reviews the plugin. |
+| `author` | no | Who wrote it. Shown to the user. |
+| `homepage` | no | An `https` address with more about the plugin. |
 | `icon` | no | Name of an SF Symbol that stands for the plugin, such as `"bolt"`. A file `icon.png` in the folder takes precedence. |
 | `main` | no | Entry script inside the folder. Defaults to `main.js`. |
-| `permissions` | no | The namespaces the plugin uses, from the table below. |
+| `permissions` | no | What the plugin needs, from the table below. |
 | `hosts` | no | Host names `sunmao.http` may contact and `sunmao.apps.open` may open: exact, or `*.example.com`. |
 | `settings` | no | What the user can change, see [Settings](#settings). |
 
@@ -90,7 +92,8 @@ What exists:
 Register what the plugin reacts to (hot keys, gestures, timers, clipboard
 changes) at the top level of `main.js` and return. The plugin stays loaded
 and its callbacks are called later. Keep every callback short: JavaScript
-that runs for more than 10 seconds without returning is interrupted.
+that runs for more than 10 seconds without returning is interrupted, and a
+plugin that does so three times in a row is stopped.
 
 State in variables is lost when the plugin reloads. Use `sunmao.storage`
 for anything that should survive. A changed setting does not reload the
@@ -126,9 +129,9 @@ when the user changes it. Texts without a translation stay in English.
 | [`sunmao.gesture`](api/gesture.md) | `gesture` | Trackpad taps and swipes with N fingers | |
 | [`sunmao.hotkey`](api/hotkey.md) | `hotkey` | Global keyboard shortcuts | |
 | [`sunmao.input`](api/input.md) | `input` | Synthesize mouse and keyboard input | Accessibility |
-| [`sunmao.screenshot`](api/screenshot.md) | `screenshot` | Capture a region, window or display | Screen Recording |
+| [`sunmao.screenshot`](api/screenshot.md) | `screenshot`; `screen` | Let the user pick a region, window or display; capture without asking | Screen Recording |
 | [`sunmao.ocr`](api/ocr.md) | `ocr` | Recognize text in an image | |
-| [`sunmao.clipboard`](api/clipboard.md) | `clipboard` | Read, write and watch the clipboard | |
+| [`sunmao.clipboard`](api/clipboard.md) | `clipboardWrite`; `clipboard` | Write to the clipboard; also read and watch it | |
 | [`sunmao.window`](api/window.md) | `window` | Find, move, resize and focus windows | Accessibility |
 | [`sunmao.ui`](api/ui.md) | `ui` | HUD, picker, shelf of cards, pinned images, menu bar items, color picker | |
 | [`sunmao.http`](api/http.md) | `http` | HTTPS requests to the declared hosts | |
@@ -144,9 +147,18 @@ Conventions that hold everywhere:
   y pointing down. Frames are `{x, y, width, height}`.
 - Images are handles, `{type: "image", id, width, height, scale}`, passed
   between namespaces. They are valid until the plugin reloads.
+- Errors have a `message`, always in English, for the log. Show
+  `error.userMessage` to the user: it is in their language where there is a
+  translation. The ones to expect in ordinary use also have a `code`, which
+  never changes: `accessibility-missing`, `screen-recording-missing`, `busy`,
+  `clip-missing`, `clipboard-denied`, `keychain`. Do not compare messages.
 - Errors say what was wrong and, where possible, how to fix it. Using a
   namespace the manifest does not list throws an error naming the
   permission to add.
+
+Within one `apiVersion`, functions, options and fields are only added, never
+removed or changed. Ignore fields you do not know. A plugin that uses something
+newer than the user's Sunmao can check for it: `if (sunmao.power) ...`.
 
 [sunmao.d.ts](sunmao.d.ts) has all of it in one file, as TypeScript definitions.
 Check a plugin against it before running it; this finds misspelled functions,
@@ -155,6 +167,9 @@ wrong arguments, and missing or unused permissions:
 ```bash
 node Scripts/check-plugins.js path/to/my-plugin
 ```
+
+It needs Node.js, and TypeScript: `npm install -g typescript`, or the one inside
+Visual Studio Code.
 
 ## Installing and publishing
 
@@ -165,7 +180,8 @@ plugin, push it to a public repository with `manifest.json` at the top level.
 
 Installing makes a copy, without `.git`. Symbolic links, more than 2,000
 files or more than 50 MB are refused. A plugin with the same `id` is replaced
-after asking; its settings and data stay, but it has to be enabled again. The
+after asking; its settings and data stay, but it has to be enabled again, and
+saved `secret` settings are deleted if the new one lists other hosts. The
 Remove button in a plugin's overview deletes its settings, data and log too.
 
 ## Developing
@@ -176,7 +192,8 @@ Remove button in a plugin's overview deletes its settings, data and log too.
 3. Edit and save. The plugin reloads within a second.
 4. Read `~/Library/Logs/Sunmao/<id>.log`. Everything from `console`, every
    uncaught error with its line number, and every unhandled promise
-   rejection goes there. The level chosen in the settings only filters what
+   rejection goes there. Messages are cut after 16,000 characters, and lines
+   beyond 500 a second are left out. The level chosen in the settings only filters what
    the window shows; the file always has every line the plugin logs.
 
 Check the log after every change. A plugin that fails to load shows an
