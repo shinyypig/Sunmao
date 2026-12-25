@@ -34,8 +34,8 @@ final class InstallModel {
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
-        panel.message = "Choose a plugin’s folder, the one with manifest.json in it."
-        panel.prompt = "Install"
+        panel.message = L("Choose a plugin’s folder, the one with manifest.json in it.")
+        panel.prompt = L("Install")
         guard panel.runModal() == .OK, let folder = panel.url else { return }
         run(plugins, done) { try await PluginInstaller.prepare(folder: folder) }
     }
@@ -68,14 +68,12 @@ final class InstallModel {
 
     private static func confirmReplacing(_ old: PluginRecord, with new: PluginManifest) -> Bool {
         let alert = NSAlert()
-        alert.messageText = "Replace “\(old.displayName)”?"
-        alert.informativeText = """
-            A plugin with the id \(new.id) is already installed: version \(old.manifest?.version ?? "?"). \
-            Replacing it with “\(new.name)” \(new.version) keeps its settings and data. It stays off until \
-            you have reviewed it and enable it again.
-            """
-        alert.addButton(withTitle: "Replace")
-        alert.addButton(withTitle: "Cancel")
+        alert.messageText = L("Replace “%@”?", old.displayName)
+        alert.informativeText = L(
+            "A plugin with the id %@ is already installed: version %@. Replacing it with “%@” %@ keeps its settings and data. It stays off until you have reviewed it and enable it again.",
+            new.id, old.manifest?.version ?? "?", new.name, new.version)
+        alert.addButton(withTitle: L("Replace"))
+        alert.addButton(withTitle: L("Cancel"))
         return alert.runModal() == .alertFirstButtonReturn
     }
 }
@@ -89,18 +87,18 @@ struct InstallView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("Install a Plugin")
+                Text(L("Install a Plugin"))
                     .font(.headline)
-                Text("It stays off until you have seen what it asks for and enable it.")
+                Text(L("It stays off until you have seen what it asks for and enable it."))
                     .foregroundStyle(.secondary)
             }
 
             HStack {
-                TextField("GitHub address", text: $model.address, prompt: Text("https://github.com/owner/repository"))
+                TextField(L("GitHub address"), text: $model.address, prompt: Text("https://github.com/owner/repository"))
                     .labelsHidden()
                     .textFieldStyle(.roundedBorder)
                     .onSubmit(install)
-                Button("Install", action: install)
+                Button(L("Install"), action: install)
                     .keyboardShortcut(.defaultAction)
                     .disabled(model.address.trimmingCharacters(in: .whitespaces).isEmpty)
             }
@@ -114,11 +112,11 @@ struct InstallView: View {
             }
 
             HStack {
-                Button("Choose Folder…") { model.chooseFolder(into: plugins, done: done) }
+                Button(L("Choose Folder…")) { model.chooseFolder(into: plugins, done: done) }
                     .disabled(model.isWorking)
                 Spacer()
                 if model.isWorking { ProgressView().controlSize(.small) }
-                Button("Cancel", role: .cancel) { model.cancel() }
+                Button(L("Cancel"), role: .cancel) { model.cancel() }
                     .keyboardShortcut(.cancelAction)
             }
         }
@@ -134,16 +132,16 @@ struct InstallView: View {
 enum PluginRemoval {
     static func confirm(_ record: PluginRecord, in plugins: PluginManager) {
         let alert = NSAlert()
-        alert.messageText = "Remove “\(record.displayName)”?"
+        alert.messageText = L("Remove “%@”?", record.displayName)
         let folder = record.isLink
-            ? "This removes the link in the Plugins folder. The original at \((record.directory.path as NSString).abbreviatingWithTildeInPath) is not touched."
-            : "Its folder is moved to the Trash."
+            ? L("This removes the link in the Plugins folder. The original at %@ is not touched.", (record.directory.path as NSString).abbreviatingWithTildeInPath)
+            : L("Its folder is moved to the Trash.")
         let data = record.manifest == nil
             ? ""
-            : " Its settings, stored data and log are deleted and cannot be recovered."
+            : " " + L("Its settings, stored data and log are deleted and cannot be recovered.")
         alert.informativeText = folder + data
-        alert.addButton(withTitle: "Remove").hasDestructiveAction = true
-        alert.addButton(withTitle: "Cancel")
+        alert.addButton(withTitle: L("Remove")).hasDestructiveAction = true
+        alert.addButton(withTitle: L("Cancel"))
         guard alert.runModal() == .alertFirstButtonReturn else { return }
 
         do {

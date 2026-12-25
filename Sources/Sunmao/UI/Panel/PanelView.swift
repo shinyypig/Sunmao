@@ -82,9 +82,9 @@ struct PanelView: View {
 
     private var empty: some View {
         ContentUnavailableView {
-            Label("No Plugins Installed", systemImage: PluginIcon.defaultSymbol)
+            Label(L("No Plugins Installed"), systemImage: PluginIcon.defaultSymbol)
         } description: {
-            Text("Install one in the settings.")
+            Text(L("Install one in the settings."))
         }
         .frame(height: 220)
     }
@@ -102,8 +102,8 @@ struct PanelView: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .help("Settings…")
-            .accessibilityLabel("Settings")
+            .help(L("Settings…"))
+            .accessibilityLabel(L("Settings"))
         }
         .padding(.horizontal, Layout.padding - 4)
         .padding(.top, 2)

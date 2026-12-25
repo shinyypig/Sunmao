@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Checks plugins against docs/sunmao.d.ts: misspelled functions, wrong
-// arguments, and namespaces used without the permission in the manifest.
+// arguments, namespaces used without the permission in the manifest, and
+// texts missing from or unused in the plugin's translations.
 //
 //   node Scripts/check-plugins.js [plugin folder ...]     default: plugins/*
 //
@@ -20,7 +21,7 @@ if (!ts) {
   process.exit(2);
 }
 
-const free = ["apiVersion", "image", "plugin", "settings", "storage"];
+const free = ["apiVersion", "image", "language", "plugin", "settings", "storage", "translate"];
 const given = process.argv.slice(2);
 const folders = given.length ? given : fs.readdirSync(path.join(root, "plugins")).map((name) => path.join(root, "plugins", name));
 let problems = 0;
@@ -43,9 +44,19 @@ for (const folder of folders.filter((folder) => fs.existsSync(path.join(folder, 
   }
 
   const used = new Set();
+  const texts = new Set([manifest.name, manifest.description]);
+  for (const setting of manifest.settings ?? []) {
+    texts.add(setting.title).add(setting.description).add(setting.placeholder);
+    for (const option of setting.options ?? []) texts.add(option.title);
+  }
+  texts.delete(undefined);
   (function visit(node) {
     if (ts.isPropertyAccessExpression(node) && node.expression.getText?.() === "sunmao") used.add(node.name.text);
     if (ts.isPropertyAccessExpression(node) && node.name.text === "bindHotkey") used.add("hotkey");
+    if (ts.isCallExpression(node) && node.expression.getText() === "sunmao.translate") {
+      if (ts.isStringLiteralLike(node.arguments[0])) texts.add(node.arguments[0].text);
+      else found.push("sunmao.translate needs a literal text, or its translation cannot be checked");
+    }
     ts.forEachChild(node, visit);
   })(program.getSourceFile(main));
   const permissions = manifest.permissions ?? [];
@@ -54,6 +65,18 @@ for (const folder of folders.filter((folder) => fs.existsSync(path.join(folder, 
   }
   for (const name of permissions) {
     if (!used.has(name)) found.push(`manifest.json: asks for "${name}" but does not use it`);
+  }
+
+  const locales = path.join(folder, "locales");
+  for (const file of fs.existsSync(locales) ? fs.readdirSync(locales) : []) {
+    let table = {};
+    try { table = JSON.parse(fs.readFileSync(path.join(locales, file), "utf8")); } catch (error) { found.push(`locales/${file}: ${error.message}`); }
+    for (const text of texts) if (!(text in table)) found.push(`locales/${file}: no translation for "${text}"`);
+    for (const [text, translation] of Object.entries(table)) {
+      if (!texts.has(text)) found.push(`locales/${file}: unused "${text}"`);
+      const names = (value) => (String(value).match(/\{\w+\}/g) ?? []).sort().join();
+      if (names(text) !== names(translation)) found.push(`locales/${file}: different {names} in "${text}"`);
+    }
   }
 
   console.log(found.length ? `${manifest.id}\n  ${found.join("\n  ")}` : `${manifest.id}: ok`);

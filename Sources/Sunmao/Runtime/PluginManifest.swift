@@ -21,7 +21,8 @@ struct PluginManifest: Decodable, Equatable {
 
     /// Unique, stable, lowercase: letters, digits, `-` and `.`.
     let id: String
-    let name: String
+    /// In the current language, if the plugin comes in it.
+    var name: String
     let version: String
     /// The host API version the plugin was written against.
     let apiVersion: Int
@@ -50,7 +51,7 @@ struct PluginManifest: Decodable, Equatable {
         } catch {
             throw PluginError("manifest.json not found")
         }
-        let manifest: PluginManifest
+        var manifest: PluginManifest
         do {
             manifest = try JSONDecoder().decode(PluginManifest.self, from: data)
         } catch let error as DecodingError {
@@ -58,7 +59,24 @@ struct PluginManifest: Decodable, Equatable {
         }
         // A PluginError from a setting's own decoding passes through as is.
         try manifest.validate()
+        manifest.translate(translations(in: directory))
         return manifest
+    }
+
+    /// The plugin's texts in the current language: `locales/<language>.json`,
+    /// an object from the text as it is in the manifest and the script to its
+    /// translation. Empty if there is none; then the original texts show.
+    static func translations(in directory: URL) -> [String: String] {
+        let file = directory.appendingPathComponent("locales/\(Localization.shared.current.rawValue).json")
+        guard let data = try? Data(contentsOf: file) else { return [:] }
+        return (try? JSONDecoder().decode([String: String].self, from: data)) ?? [:]
+    }
+
+    private mutating func translate(_ table: [String: String]) {
+        guard !table.isEmpty else { return }
+        name = table[name] ?? name
+        description = description.map { table[$0] ?? $0 }
+        settings = settings?.map { $0.translated(table) }
     }
 
     private func validate() throws {

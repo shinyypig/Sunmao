@@ -96,11 +96,27 @@ State in variables is lost when the plugin reloads. Use `sunmao.storage`
 for anything that should survive. A changed setting does not reload the
 plugin.
 
+## Languages
+
+Write every text in English, in the manifest and in the script. Translations are
+optional, one file per language in the plugin's folder, from the English text to
+the other. `locales/zh-Hans.json`:
+
+```json
+{ "Show history": "显示历史", "{count} items": "{count} 项" }
+```
+
+The host uses them for the name, the description and the settings by itself. In
+the script, `sunmao.translate("{count} items", { count: 3 })` looks up a text and
+fills in the values. `sunmao.language` is `"en"` or `"zh-Hans"`; the plugin reloads
+when the user changes it. Texts without a translation stay in English.
+
 ## The host API
 
 | Namespace | Permission | What it does | macOS permission |
 | --- | --- | --- | --- |
 | `sunmao.plugin` | none | `{id, name, version}` of this plugin | |
+| `sunmao.language`, `sunmao.translate` | none | See [Languages](#languages) | |
 | [`sunmao.settings`](api/settings.md) | none | The values of the plugin's settings: `get`, `all`, `set`, `onChange`, `bindHotkey` | |
 | [`sunmao.storage`](api/storage.md) | none | Persistent key-value store: `get`, `set`, `remove`, `keys` | |
 | [`sunmao.image`](api/image.md) | none | Save and release image handles | |

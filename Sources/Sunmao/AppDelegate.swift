@@ -14,7 +14,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let pluginsWindow = PluginsWindowController(plugins: plugins, permissions: permissions)
         self.pluginsWindow = pluginsWindow
 
-        NSApp.mainMenu = MainMenu.make(target: self, showPlugins: #selector(showPlugins(_:)))
+        Appearance.shared.apply()
+        makeMainMenu()
+        NotificationCenter.default.addObserver(
+            forName: Localization.didChange, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.makeMainMenu()
+                self?.statusItem?.languageChanged()
+                // For their names, and for what they show themselves.
+                self?.plugins.reloadAll()
+            }
+        }
         statusItem = StatusItemController(
             permissions: permissions,
             plugins: plugins,
@@ -29,6 +40,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if !permissions.allGranted {
             permissionsWindow.show()
         }
+    }
+
+    private func makeMainMenu() {
+        NSApp.mainMenu = MainMenu.make(target: self, showPlugins: #selector(showPlugins(_:)))
     }
 
     /// Opening the app again is a way in when the menu bar item is hidden.

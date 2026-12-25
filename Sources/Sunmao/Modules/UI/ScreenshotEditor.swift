@@ -110,7 +110,7 @@ final class AnnotationCanvas: NSView, NSTextFieldDelegate {
         field.drawsBackground = false
         field.isBordered = false
         field.focusRingType = .none
-        field.placeholderString = "Text"
+        field.placeholderString = L("Text")
         field.delegate = self
         addSubview(field)
         self.field = field
@@ -209,11 +209,11 @@ struct ScreenshotToolbar: View {
             }
             divider
             Button(action: undo) { glyph("arrow.uturn.backward").foregroundStyle(Self.label) }
-                .help("Undo")
-                .accessibilityLabel("Undo")
+                .help(L("Undo"))
+                .accessibilityLabel(L("Undo"))
             divider
-            Button(action: save) { finish("Save", "square.and.arrow.down", filled: false) }
-            Button(action: copy) { finish("Copy", "doc.on.doc", filled: true) }
+            Button(action: save) { finish(L("Save"), "square.and.arrow.down", filled: false) }
+            Button(action: copy) { finish(L("Copy"), "doc.on.doc", filled: true) }
         }
         .buttonStyle(.plain)
         .padding(6)

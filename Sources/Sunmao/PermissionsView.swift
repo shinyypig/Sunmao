@@ -7,9 +7,9 @@ struct PermissionsView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("Permissions")
+                Text(L("Permissions"))
                     .font(.title2.bold())
-                Text("Sunmao holds these permissions once, so individual plugins never have to ask.")
+                Text(L("Sunmao holds these permissions once, so individual plugins never have to ask."))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -24,7 +24,7 @@ struct PermissionsView: View {
             }
             .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 10))
 
-            Text("Screen Recording only takes effect after Sunmao is relaunched.")
+            Text(L("Screen Recording only takes effect after Sunmao is relaunched."))
                 .font(.footnote)
                 .foregroundStyle(.secondary)
         }
@@ -63,13 +63,13 @@ private struct PermissionRow: View {
             Spacer(minLength: 8)
 
             if granted {
-                Label("Granted", systemImage: "checkmark.circle.fill")
+                Label(L("Granted"), systemImage: "checkmark.circle.fill")
                     .foregroundStyle(.green)
             } else {
                 VStack(spacing: 4) {
-                    Button("Grant…") { permission.request() }
+                    Button(L("Grant…")) { permission.request() }
                         .buttonStyle(.borderedProminent)
-                    Button("Open Settings") { permission.openSettings() }
+                    Button(L("Open Settings")) { permission.openSettings() }
                         .buttonStyle(.link)
                         .font(.footnote)
                 }

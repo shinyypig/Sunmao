@@ -1,0 +1,4 @@
+{
+  "Hello": "你好",
+  "Smallest possible plugin: logs a line and counts how often it was loaded.": "最小的示例插件：写一行日志，并记录加载过几次。"
+}

@@ -26,6 +26,13 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS"
 cp "$BIN" "$APP/Contents/MacOS/Sunmao"
 cp "$ROOT/Resources/Info.plist" "$APP/Contents/Info.plist"
+mkdir -p "$APP/Contents/Resources"
+cp -R "$ROOT/Resources/"*.lproj "$APP/Contents/Resources/"
+
+# The build number is the number of commits.
+if BUILD="$(git rev-list --count HEAD 2>/dev/null)"; then
+    /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $BUILD" "$APP/Contents/Info.plist"
+fi
 
 # No -v: a self-signed certificate is listed as untrusted, yet signs fine and
 # gives the stable signature that permissions are tied to.

@@ -20,11 +20,11 @@ enum HotkeyText {
             if keyCode == kVK_Delete || keyCode == kVK_ForwardDelete { return .clear }
         }
         guard let string = string(keyCode: keyCode, modifiers: modifiers), let combo = try? KeyCombo(string) else {
-            return .refuse("This key cannot be used in a shortcut.")
+            return .refuse(L("This key cannot be used in a shortcut."))
         }
         // Without a modifier the key could no longer be typed anywhere.
         guard !combo.modifiers.isEmpty || functionKeys.contains(keyCode) else {
-            return .refuse("Hold ⌘, ⌃, ⌥ or ⇧ as well.")
+            return .refuse(L("Hold ⌘, ⌃, ⌥ or ⇧ as well."))
         }
         return .record(string)
     }
@@ -94,10 +94,10 @@ enum HotkeyText {
     }()
 
     /// Keys that are not shown as their name in capitals.
-    private static let keySymbols = [
-        "space": "Space", "tab": "⇥", "return": "↩", "escape": "⎋",
+    private static var keySymbols: [String: String] { [
+        "space": L("Space"), "tab": "⇥", "return": "↩", "escape": "⎋",
         "delete": "⌫", "forwarddelete": "⌦",
         "left": "←", "right": "→", "up": "↑", "down": "↓",
         "home": "↖", "end": "↘", "pageup": "⇞", "pagedown": "⇟",
-    ]
+    ] }
 }

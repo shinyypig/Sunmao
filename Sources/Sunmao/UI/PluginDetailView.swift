@@ -34,12 +34,12 @@ struct PluginDetailView: View {
             header
                 .padding([.horizontal, .top], 20)
 
-            Picker("View", selection: Binding(get: { shownTab }, set: { tab = $0 })) {
+            Picker(L("View"), selection: Binding(get: { shownTab }, set: { tab = $0 })) {
                 if !settings.isEmpty {
-                    Text("Settings").tag(Tab.settings)
+                    Text(L("Settings")).tag(Tab.settings)
                 }
-                Text("Overview").tag(Tab.overview)
-                Text("Log").tag(Tab.log)
+                Text(L("Overview")).tag(Tab.overview)
+                Text(L("Log")).tag(Tab.log)
             }
             .pickerStyle(.segmented)
             .labelsHidden()
@@ -61,7 +61,7 @@ struct PluginDetailView: View {
                 if let message = record.state.errorMessage {
                     problem(message)
                 } else if record.state == .unresponsive {
-                    problem("Its JavaScript has been running for a while without returning.")
+                    problem(L("Its JavaScript has been running for a while without returning."))
                 } else if record.state == .paused {
                     paused
                 }
@@ -73,11 +73,11 @@ struct PluginDetailView: View {
 
             Section {
                 HStack {
-                    Button("Reload") { plugins.reload(record) }
-                    Button("Show in Finder") { FileActions.reveal(record.directory) }
-                    Button("Open Log File") { FileActions.openLog(for: record.id) }
+                    Button(L("Reload")) { plugins.reload(record) }
+                    Button(L("Show in Finder")) { FileActions.reveal(record.directory) }
+                    Button(L("Open Log File")) { FileActions.openLog(for: record.id) }
                     Spacer()
-                    Button("Remove…", role: .destructive) { PluginRemoval.confirm(record, in: plugins) }
+                    Button(L("Remove…"), role: .destructive) { PluginRemoval.confirm(record, in: plugins) }
                 }
             }
         }
@@ -98,14 +98,14 @@ struct PluginDetailView: View {
                     .font(.callout)
             }
             Spacer(minLength: 12)
-            Toggle("Enabled", isOn: Binding(
+            Toggle(L("Enabled"), isOn: Binding(
                 get: { isEnabled },
                 set: { setEnabled($0) }
             ))
             .toggleStyle(.switch)
             .labelsHidden()
             .disabled(record.manifest == nil)
-            .help(record.manifest == nil ? "Fix manifest.json to enable this plugin" : "Enable or disable this plugin")
+            .help(record.manifest == nil ? L("Fix manifest.json to enable this plugin") : L("Enable or disable this plugin"))
         }
     }
 
@@ -117,7 +117,7 @@ struct PluginDetailView: View {
                     Text(description)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                Text("Version \(manifest.version) · \(manifest.id)")
+                Text(L("Version %@", manifest.version) + " · " + manifest.id)
                     .foregroundStyle(.secondary)
                     .textSelection(.enabled)
             }
@@ -126,12 +126,12 @@ struct PluginDetailView: View {
 
     private var paused: some View {
         HStack {
-            Label("All plugins are paused. This one starts again when you resume them.",
+            Label(L("All plugins are paused. This one starts again when you resume them."),
                   systemImage: record.state.symbolName)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 8)
-            Button("Resume All") { plugins.setPaused(false) }
+            Button(L("Resume All")) { plugins.setPaused(false) }
         }
     }
 
@@ -158,9 +158,9 @@ struct PluginDetailView: View {
 
     private func permissions(of manifest: PluginManifest) -> some View {
         let requested = PermissionCatalog.requested(by: manifest)
-        return Section(isEnabled ? "This plugin can" : "If enabled, this plugin can") {
+        return Section(isEnabled ? L("This plugin can") : L("If enabled, this plugin can")) {
             if requested.isEmpty {
-                Text("Asks for no permissions. It can only store its own data and write to its log.")
+                Text(L("Asks for no permissions. It can only store its own data and write to its log."))
                     .foregroundStyle(.secondary)
             }
             ForEach(requested) { info in
@@ -204,7 +204,7 @@ private struct PluginPermissionRow: View {
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 if let hosts {
-                    Text(hosts.isEmpty ? "No hosts declared" : hosts.joined(separator: "\n"))
+                    Text(hosts.isEmpty ? L("No hosts declared") : hosts.joined(separator: "\n"))
                         .font(.callout.monospaced())
                         .textSelection(.enabled)
                         .padding(.top, 2)
@@ -214,7 +214,7 @@ private struct PluginPermissionRow: View {
             Spacer(minLength: 8)
 
             if info.kind == .sensitive {
-                Label("Sensitive", systemImage: "exclamationmark.triangle.fill")
+                Label(L("Sensitive"), systemImage: "exclamationmark.triangle.fill")
                     .font(.callout)
                     .foregroundStyle(.orange)
             }

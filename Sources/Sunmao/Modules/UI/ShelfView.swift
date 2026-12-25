@@ -17,7 +17,7 @@ struct ShelfView: View {
         VStack(spacing: 12) {
             header.padding(.horizontal, 18)
             if model.visible.isEmpty {
-                Text(model.items.isEmpty ? "Nothing here yet" : "No matches")
+                Text(model.items.isEmpty ? L("Nothing here yet") : L("No matches"))
                     .font(.system(size: 14))
                     .foregroundStyle(Self.secondary)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -43,7 +43,7 @@ struct ShelfView: View {
                 ForEach(ShelfModel.Filter.allCases, id: \.self) { filter in
                     let isSelected = model.filter == filter
                     Button { model.filter = filter } label: {
-                        Text(filter.rawValue)
+                        Text(filter.label)
                             .font(.system(size: 12, weight: .medium))
                             .foregroundStyle(isSelected ? .white : Self.label)
                             .padding(.horizontal, 11)
@@ -58,7 +58,7 @@ struct ShelfView: View {
             WindowDragArea().frame(maxWidth: .infinity, maxHeight: 30)
             if !model.marks.isEmpty {
                 Button { choose(model.marks, NSEvent.modifierFlags.contains(.shift)) } label: {
-                    Text(model.marks.count == 1 ? "Paste 1 Item" : "Paste \(model.marks.count) Items")
+                    Text(model.marks.count == 1 ? L("Paste 1 Item") : L("Paste %@ Items", "\(model.marks.count)"))
                         .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(.white)
                         .padding(.horizontal, 11)
@@ -69,7 +69,7 @@ struct ShelfView: View {
             }
             if model.canStayOpen {
                 Button { keepOpen(!model.staysOpen) } label: {
-                    Label("Keep Open", systemImage: model.staysOpen ? "pin.fill" : "pin")
+                    Label(L("Keep Open"), systemImage: model.staysOpen ? "pin.fill" : "pin")
                         .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(model.staysOpen ? .white : Self.secondary)
                         .padding(.horizontal, 11)
@@ -77,11 +77,11 @@ struct ShelfView: View {
                         .background(model.staysOpen ? Color.orange : .clear, in: Capsule())
                         .contentShape(Capsule())
                 }
-                .help("Stay open after pasting. Drag the empty part of this bar to move it.")
+                .help(L("Stay open after pasting. Drag the empty part of this bar to move it."))
                 .accessibilityAddTraits(model.staysOpen ? .isSelected : [])
             }
             Button(action: model.clear) {
-                Text(model.confirmsClear ? "Delete all but pinned?" : "Clear")
+                Text(model.confirmsClear ? L("Delete all but pinned?") : L("Clear"))
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(model.confirmsClear ? .white : Self.secondary)
                     .padding(.horizontal, 11)
@@ -175,16 +175,16 @@ private struct ShelfCard: View {
             if let icon = AppIcons.icon(for: item.bundleId) {
                 Image(nsImage: icon).resizable().frame(width: 18, height: 18)
             }
-            Text(item.app ?? "Unknown app")
+            Text(item.app ?? L("Unknown app"))
                 .font(.system(size: 11, weight: .medium))
                 .foregroundStyle(ShelfView.secondary)
                 .lineLimit(1)
             Spacer(minLength: 2)
             if isHovered {
-                button("trash", "Delete", ShelfView.secondary, remove)
+                button("trash", L("Delete"), ShelfView.secondary, remove)
             }
             if isHovered || item.isPinned {
-                button(item.isPinned ? "pin.fill" : "pin", item.isPinned ? "Unpin" : "Pin",
+                button(item.isPinned ? "pin.fill" : "pin", item.isPinned ? L("Unpin") : L("Pin"),
                        item.isPinned ? .orange : ShelfView.secondary, pin)
             }
         }
@@ -242,7 +242,7 @@ private struct ShelfCard: View {
                 .lineLimit(1)
             Spacer(minLength: 2)
             if item.imageText?.isEmpty == false {
-                Image(systemName: "text.viewfinder").help("Contains text. Hold Shift while choosing to paste it.")
+                Image(systemName: "text.viewfinder").help(L("Contains text. Hold Shift while choosing to paste it."))
             }
             if let number, mark == nil { Text("⌘\(number)") }
         }
@@ -254,11 +254,11 @@ private struct ShelfCard: View {
         switch item.kind {
         case .text:
             let count = item.length ?? item.text.count
-            return count == 1 ? "1 character" : "\(count) characters"
+            return count == 1 ? L("1 character") : L("%@ characters", "\(count)")
         case .image:
             return item.width.flatMap { width in item.height.map { "\(width) × \($0)" } }
         case .files:
-            return item.files.count == 1 ? "1 file" : "\(item.files.count) files"
+            return item.files.count == 1 ? L("1 file") : L("%@ files", "\(item.files.count)")
         }
     }
 
@@ -266,10 +266,10 @@ private struct ShelfCard: View {
         guard let date = item.date else { return nil }
         let seconds = max(Date().timeIntervalSince(date), 0)
         switch seconds {
-        case ..<60: return "now"
-        case ..<3600: return "\(Int(seconds / 60))m"
-        case ..<86400: return "\(Int(seconds / 3600))h"
-        default: return "\(Int(seconds / 86400))d"
+        case ..<60: return L("now")
+        case ..<3600: return L("%@m", "\(Int(seconds / 60))")
+        case ..<86400: return L("%@h", "\(Int(seconds / 3600))")
+        default: return L("%@d", "\(Int(seconds / 86400))")
         }
     }
 }

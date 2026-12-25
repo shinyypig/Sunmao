@@ -51,7 +51,7 @@ struct PluginSettingsView: View {
             Section {
                 HStack {
                     Spacer()
-                    Button("Restore Defaults") {
+                    Button(L("Restore Defaults")) {
                         endEditing()
                         for setting in settings { SettingsStore.shared.reset(setting, plugin: pluginID) }
                     }
@@ -120,13 +120,13 @@ private struct PluginSettingRow: View {
     @ViewBuilder
     private var resetButton: some View {
         if value != setting.defaultValue {
-            Button("Reset \(setting.title) to Default", systemImage: "arrow.uturn.backward") {
+            Button(L("Reset %@ to Default", setting.title), systemImage: "arrow.uturn.backward") {
                 endEditing()
                 SettingsStore.shared.reset(setting, plugin: pluginID)
             }
             .labelStyle(.iconOnly)
             .buttonStyle(.borderless)
-            .help(setting.kind == .secret ? "Remove from the keychain" : "Reset to default")
+            .help(setting.kind == .secret ? L("Remove from the keychain") : L("Reset to default"))
         }
     }
 
@@ -223,11 +223,11 @@ private struct PluginSettingRow: View {
             }
             .frame(width: 140)
             if !string.isEmpty {
-                Button("Remove Shortcut", systemImage: "xmark.circle.fill") { store(.string("")) }
+                Button(L("Remove Shortcut"), systemImage: "xmark.circle.fill") { store(.string("")) }
                     .labelStyle(.iconOnly)
                     .buttonStyle(.borderless)
                     .foregroundStyle(.secondary)
-                    .help("Remove the shortcut")
+                    .help(L("Remove the shortcut"))
             }
         }
     }
@@ -235,14 +235,14 @@ private struct PluginSettingRow: View {
     private var warning: String? {
         if let problem = model.recorderProblem(setting, plugin: pluginID) { return problem }
         guard !string.isEmpty else { return nil }
-        if HotkeyText.symbols(for: string) == nil { return "This is not a valid shortcut. Record a new one." }
+        if HotkeyText.symbols(for: string) == nil { return L("This is not a valid shortcut. Record a new one.") }
         let other = siblings.first { other in
             guard other.kind == .hotkey, other.key != setting.key,
                   case .string(let combo) = model.value(of: other, plugin: pluginID)
             else { return false }
             return HotkeyText.areSame(combo, string)
         }
-        return other.map { "Also used by “\($0.title)”." }
+        return other.map { L("Also used by “%@”.", $0.title) }
     }
 
     // MARK: Values

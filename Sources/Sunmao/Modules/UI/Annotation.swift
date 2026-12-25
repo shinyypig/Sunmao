@@ -5,11 +5,11 @@ enum AnnotationTool: CaseIterable {
 
     var label: String {
         switch self {
-        case .rectangle: "Rectangle"
-        case .arrow: "Arrow"
-        case .pen: "Pen"
-        case .text: "Text"
-        case .mosaic: "Pixelate"
+        case .rectangle: L("Rectangle")
+        case .arrow: L("Arrow")
+        case .pen: L("Pen")
+        case .text: L("Text")
+        case .mosaic: L("Pixelate")
         }
     }
 
@@ -31,9 +31,9 @@ enum AnnotationSize: CaseIterable {
 
     var label: String {
         switch self {
-        case .small: "Small"
-        case .medium: "Medium"
-        case .large: "Large"
+        case .small: L("Small")
+        case .medium: L("Medium")
+        case .large: L("Large")
         }
     }
 

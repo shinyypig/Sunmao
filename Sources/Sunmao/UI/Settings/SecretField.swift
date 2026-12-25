@@ -21,7 +21,7 @@ struct SecretField: NSViewRepresentable {
 
     func updateNSView(_ field: NSSecureTextField, context: Context) {
         context.coordinator.commit = commit
-        field.placeholderString = isSet ? "Saved in the keychain" : placeholder ?? "Not set"
+        field.placeholderString = isSet ? L("Saved in the keychain") : placeholder ?? L("Not set")
         field.setAccessibilityLabel(title)
     }
 

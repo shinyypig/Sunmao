@@ -3,12 +3,12 @@ import SwiftUI
 extension PluginRecord.State {
     var label: String {
         switch self {
-        case .disabled: "Disabled"
-        case .paused: "Paused"
-        case .loading: "Loading"
-        case .running: "Running"
-        case .unresponsive: "Not Responding"
-        case .failed: "Error"
+        case .disabled: L("Disabled")
+        case .paused: L("Paused")
+        case .loading: L("Loading")
+        case .running: L("Running")
+        case .unresponsive: L("Not Responding")
+        case .failed: L("Error")
         }
     }
 

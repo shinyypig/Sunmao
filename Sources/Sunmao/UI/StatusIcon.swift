@@ -6,8 +6,8 @@ import AppKit
 enum StatusIcon {
     static func image(needsAttention: Bool, isPaused: Bool) -> NSImage? {
         var description = "Sunmao"
-        if isPaused { description += ", paused" }
-        if needsAttention { description += ", a plugin needs attention" }
+        if isPaused { description += ", " + L("paused") }
+        if needsAttention { description += ", " + L("a plugin needs attention") }
         guard let symbol = NSImage(systemSymbolName: "puzzlepiece.extension", accessibilityDescription: description)
         else { return nil }
         guard needsAttention || isPaused else { return symbol }

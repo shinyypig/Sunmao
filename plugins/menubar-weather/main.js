@@ -7,7 +7,7 @@ const SETTLE_DELAY = 500;
 const item = sunmao.ui.statusItem({
   title: "–°",
   symbol: "thermometer.medium",
-  menu: menu("Loading…"),
+  menu: menu(sunmao.translate("Loading…")),
 });
 
 function menu(status) {
@@ -15,7 +15,7 @@ function menu(status) {
   return [
     { title: place ? `${place}: ${status}` : status },
     { separator: true },
-    { title: "Refresh Now", onClick: refresh },
+    { title: sunmao.translate("Refresh Now"), onClick: refresh },
   ];
 }
 
@@ -39,7 +39,7 @@ async function refresh() {
   } catch (error) {
     // Keep showing the last temperature; the menu says it is stale.
     console.warn("refresh failed:", error.message);
-    changes = { menu: menu(`refresh failed: ${error.message}`) };
+    changes = { menu: menu(sunmao.translate("refresh failed: {reason}", { reason: error.message })) };
   }
   if (started === current) item.update(changes);
 }
@@ -68,6 +68,6 @@ refresh();
 
 sunmao.settings.onChange(() => {
   // The old temperature may belong to another place or unit.
-  item.update({ title: "–°", menu: menu("Loading…") });
+  item.update({ title: "–°", menu: menu(sunmao.translate("Loading…")) });
   refreshIn(SETTLE_DELAY);
 });

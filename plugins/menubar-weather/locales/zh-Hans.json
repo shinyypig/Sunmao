@@ -1,0 +1,18 @@
+{
+  "Menu Bar Weather": "菜单栏天气",
+  "Shows the current temperature in the menu bar, from Open-Meteo.": "在菜单栏显示当前气温，数据来自 Open-Meteo。",
+  "Place": "地点",
+  "Only a label. The coordinates decide which weather is shown; Berlin is just the default.": "只是显示的名称，实际天气由下面的坐标决定。柏林只是默认值。",
+  "Berlin": "柏林",
+  "Latitude": "纬度",
+  "In degrees, negative in the south.": "单位为度，南纬为负。",
+  "Longitude": "经度",
+  "In degrees, negative in the west.": "单位为度，西经为负。",
+  "Unit": "单位",
+  "Celsius": "摄氏度",
+  "Fahrenheit": "华氏度",
+  "Refresh every (minutes)": "刷新间隔（分钟）",
+  "Loading…": "正在加载…",
+  "Refresh Now": "立即刷新",
+  "refresh failed: {reason}": "刷新失败：{reason}"
+}

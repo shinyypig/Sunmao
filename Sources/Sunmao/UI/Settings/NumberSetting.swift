@@ -46,6 +46,6 @@ enum NumberSetting {
     /// The allowed range in words, when both ends are given.
     static func range(min: Double?, max: Double?, locale: Locale = .current) -> String? {
         guard let min, let max else { return nil }
-        return "\(text(min, locale: locale)) to \(text(max, locale: locale))"
+        return L("%@ to %@", text(min, locale: locale), text(max, locale: locale))
     }
 }

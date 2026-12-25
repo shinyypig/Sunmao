@@ -60,7 +60,7 @@ final class ShelfPreview {
 
         let text: String = switch item.kind {
         case .files: item.files.joined(separator: "\n")
-        case .image: "The picture is no longer available."
+        case .image: L("The picture is no longer available.")
         case .text: contents?.text ?? item.text
         }
         let scroll = NSTextView.scrollableTextView()

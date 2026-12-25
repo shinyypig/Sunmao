@@ -301,6 +301,13 @@ interface SunmaoWindows {
 
 declare const sunmao: {
   readonly apiVersion: number;
+  /** The language of the interface. Plugins reload when it changes. */
+  readonly language: "en" | "zh-Hans";
+  /**
+   * The text in the current language, from the plugin's `locales/<language>.json`;
+   * unchanged without a translation. `{name}` is replaced by the value of that name.
+   */
+  translate(text: string, values?: { [name: string]: string | number }): string;
   readonly plugin: { readonly id: string; readonly name: string; readonly version: string };
   readonly apps: SunmaoApps;
   readonly clipboard: SunmaoClipboard;

@@ -130,10 +130,10 @@ async function use({ ids, plain }) {
 
   if (!sunmao.settings.get("pasteImmediately")) {
     if (steps.length > 1) {
-      sunmao.ui.hud("Only texts, or only files, can be copied together");
+      sunmao.ui.hud(sunmao.translate("Only texts, or only files, can be copied together"));
     } else {
       copy(steps[0], plain);
-      sunmao.ui.hud("Copied");
+      sunmao.ui.hud(sunmao.translate("Copied"));
     }
     return;
   }
@@ -166,7 +166,7 @@ function paste(choice) {
 // Pressing the hot key again closes the shelf.
 async function show() {
   const shelf = sunmao.ui.shelf({
-    placeholder: "Search clipboard",
+    placeholder: sunmao.translate("Search clipboard"),
     items: cards(),
     onChoose: paste, // while the shelf is kept open
     onPin: (id, pinned) => save(entries.map((entry) => (entry.id === id ? { ...entry, pinned } : entry))),

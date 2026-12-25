@@ -15,10 +15,12 @@ final class PluginsWindowModel {
         case plugin(URL)
         case general
         case hostLog
+        case about
     }
 
     var selection: Selection?
     var tab = PluginDetailView.Tab.overview
+    var hasCopiedDiagnostics = false
     let feed = LogFeed()
     let settings = PluginSettingsModel()
     let login = LoginItemModel()
@@ -28,7 +30,7 @@ final class PluginsWindowModel {
     /// is gone.
     func keepSelectionValid(_ folders: [URL]) {
         switch selection {
-        case .general, .hostLog:
+        case .general, .hostLog, .about:
             break
         case .plugin(let folder) where folders.contains(folder):
             break
@@ -48,17 +50,19 @@ struct PluginsView: View {
     var body: some View {
         NavigationSplitView {
             List(selection: $model.selection) {
-                Section("Plugins") {
+                Section(L("Plugins")) {
                     ForEach(plugins.records, id: \.folder) { record in
                         PluginRow(record: record, isEnabled: enabledBinding(for: record))
                             .tag(Selection.plugin(record.folder))
                     }
                 }
                 Section("Sunmao") {
-                    Label("General", systemImage: "gearshape")
+                    Label(L("General"), systemImage: "gearshape")
                         .tag(Selection.general)
-                    Label("Host Log", systemImage: "text.alignleft")
+                    Label(L("Host Log"), systemImage: "text.alignleft")
                         .tag(Selection.hostLog)
+                    Label(L("About"), systemImage: "info.circle")
+                        .tag(Selection.about)
                 }
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -69,8 +73,8 @@ struct PluginsView: View {
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.borderless)
-                    .help("Install a plugin")
-                    .accessibilityLabel("Install a plugin")
+                    .help(L("Install a plugin"))
+                    .accessibilityLabel(L("Install a plugin"))
                     Spacer()
                 }
                 .padding(8)
@@ -96,6 +100,8 @@ struct PluginsView: View {
     private var detail: some View {
         if model.selection == .general {
             GeneralView(plugins: plugins, permissions: permissions, login: model.login)
+        } else if model.selection == .about {
+            AboutView(plugins: plugins, permissions: permissions, model: model)
         } else if model.selection == .hostLog {
             LogView(source: "host", feed: model.feed)
         } else if let record = selectedRecord {
@@ -107,7 +113,7 @@ struct PluginsView: View {
         } else if plugins.records.isEmpty {
             NoPluginsView()
         } else {
-            ContentUnavailableView("No Plugin Selected", systemImage: "puzzlepiece.extension")
+            ContentUnavailableView(L("No Plugin Selected"), systemImage: "puzzlepiece.extension")
         }
     }
 
@@ -153,7 +159,7 @@ private struct PluginRow: View {
                     .font(.caption)
             }
             Spacer(minLength: 4)
-            Toggle("Enable \(record.displayName)", isOn: $isEnabled)
+            Toggle(L("Enable %@", record.displayName), isOn: $isEnabled)
                 .toggleStyle(.switch)
                 .controlSize(.mini)
                 .labelsHidden()
@@ -167,9 +173,9 @@ private struct PluginRow: View {
 private struct NoPluginsView: View {
     var body: some View {
         ContentUnavailableView {
-            Label("No Plugins Installed", systemImage: "puzzlepiece.extension")
+            Label(L("No Plugins Installed"), systemImage: "puzzlepiece.extension")
         } description: {
-            Text("Click + below the list to install one.")
+            Text(L("Click + below the list to install one."))
         }
     }
 }
@@ -180,6 +186,7 @@ final class PluginsWindowController {
     private let permissions: PermissionsModel
     private let model = PluginsWindowModel()
     private var window: NSWindow?
+    private var languageObserver: NSObjectProtocol?
 
     init(plugins: PluginManager, permissions: PermissionsModel) {
         self.plugins = plugins
@@ -211,7 +218,10 @@ final class PluginsWindowController {
         // The user sizes this window, not its content.
         hosting.sizingOptions = []
         let window = NSWindow(contentViewController: hosting)
-        window.title = "Sunmao Settings"
+        window.title = L("Sunmao Settings")
+        languageObserver = NotificationCenter.default.addObserver(
+            forName: Localization.didChange, object: nil, queue: .main
+        ) { [weak window] _ in MainActor.assumeIsolated { window?.title = L("Sunmao Settings") } }
         window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
         window.isReleasedWhenClosed = false
         window.contentMinSize = NSSize(width: 640, height: 400)
@@ -219,7 +229,10 @@ final class PluginsWindowController {
         window.center()
         // Restores the last frame, if there is one.
         window.setFrameAutosaveName("Plugins")
-        window.whenClosed { [weak self] in self?.window = nil }
+        window.whenClosed { [weak self] in
+            self?.window = nil
+            self?.languageObserver.map(NotificationCenter.default.removeObserver)
+        }
         return window
     }
 }

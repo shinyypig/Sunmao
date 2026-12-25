@@ -84,6 +84,19 @@ final class PluginRuntime {
             forKeyedSubscript: "plugin" as NSString
         )
 
+        sunmao.setObject(Localization.shared.current.rawValue, forKeyedSubscript: "language" as NSString)
+        // `{name}` in a text stands for the value of that name.
+        let makeTranslate = js.evaluateScript("""
+            (function (table) {
+                return function translate(text, values = {}) {
+                    return String(table[text] ?? text).replace(/\\{(\\w+)\\}/g, (whole, name) =>
+                        name in values ? String(values[name]) : whole);
+                };
+            })
+            """)!
+        let translate = makeTranslate.call(withArguments: [PluginManifest.translations(in: context.directory)])
+        sunmao.setObject(translate, forKeyedSubscript: "translate" as NSString)
+
         // A module the manifest does not ask for still exists as a namespace,
         // so that using it fails with a message that says how to fix it.
         let makeDenied = js.evaluateScript("""

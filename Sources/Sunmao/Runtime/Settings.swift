@@ -81,25 +81,25 @@ struct SettingDefinition: Decodable, Equatable {
 
     struct Option: Equatable {
         let value: SettingValue
-        let title: String
+        var title: String
     }
 
     /// The name the plugin reads the value by. Unique within the plugin.
     let key: String
     let kind: Kind
     /// The label next to the control.
-    let title: String
+    var title: String
     /// A longer explanation under the control.
-    let description: String?
+    var description: String?
     let defaultValue: SettingValue
     /// For `select`.
-    let options: [Option]
+    var options: [Option]
     /// For `number`.
     let min: Double?
     let max: Double?
     let step: Double?
     /// For `text`.
-    let placeholder: String?
+    var placeholder: String?
 
     private enum CodingKeys: String, CodingKey {
         case key, type, title, description, options, min, max, step, placeholder
@@ -199,6 +199,18 @@ struct SettingDefinition: Decodable, Equatable {
         default:
             throw fail("the default does not fit the type \(kind.rawValue)")
         }
+    }
+
+    /// The same setting with its texts replaced where `table` has another.
+    func translated(_ table: [String: String]) -> SettingDefinition {
+        var result = self
+        result.title = table[title] ?? title
+        result.description = description.map { table[$0] ?? $0 }
+        result.placeholder = placeholder.map { table[$0] ?? $0 }
+        for index in options.indices {
+            result.options[index].title = table[options[index].title] ?? options[index].title
+        }
+        return result
     }
 
     /// Brings a value into the shape this setting stores, or nil if it does

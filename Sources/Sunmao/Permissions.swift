@@ -12,17 +12,17 @@ enum Permission: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .accessibility: "Accessibility"
-        case .screenRecording: "Screen Recording"
+        case .accessibility: L("Accessibility")
+        case .screenRecording: L("Screen Recording")
         }
     }
 
     var reason: String {
         switch self {
         case .accessibility:
-            "Intercept and synthesize mouse and keyboard events, and move windows."
+            L("Intercept and synthesize mouse and keyboard events, and move windows.")
         case .screenRecording:
-            "Capture the screen for screenshot plugins."
+            L("Capture the screen for screenshot plugins.")
         }
     }
 

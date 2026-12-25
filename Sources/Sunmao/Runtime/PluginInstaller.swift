@@ -38,7 +38,7 @@ enum PluginInstaller {
     /// Reads `owner/repo`, or the address of a repository or of a folder in
     /// one as copied from the browser.
     static func parse(_ text: String) throws -> GitHubAddress {
-        let problem = PluginError("Enter a GitHub address, like https://github.com/owner/repository")
+        let problem = PluginError(L("Enter a GitHub address, like https://github.com/owner/repository"))
         var rest = text.trimmingCharacters(in: .whitespacesAndNewlines)
         if let scheme = rest.range(of: "://") {
             guard rest[..<scheme.lowerBound].lowercased() == "https" else { throw problem }
@@ -92,13 +92,13 @@ enum PluginInstaller {
             // and commit.
             let entries = try FileManager.default.contentsOfDirectory(at: unpacked, includingPropertiesForKeys: nil)
             guard entries.count == 1, let root = entries.first else {
-                throw PluginError("The download does not look like a GitHub repository")
+                throw PluginError(L("The download does not look like a GitHub repository"))
             }
             let folder = address.path.isEmpty ? root : root.appendingPathComponent(address.path, isDirectory: true)
             guard FileManager.default.fileExists(atPath: folder.appendingPathComponent("manifest.json").path) else {
                 throw PluginError(address.path.isEmpty
-                    ? "This repository has no manifest.json at its top level. If the plugin is in a folder, use the address of that folder."
-                    : "The folder \"\(address.path)\" has no manifest.json")
+                    ? L("This repository has no manifest.json at its top level. If the plugin is in a folder, use the address of that folder.")
+                    : L("The folder \"%@\" has no manifest.json", address.path))
             }
             return try candidate(from: folder, in: workspace)
         }
@@ -121,12 +121,12 @@ enum PluginInstaller {
         // First, so that a wrong folder fails before anything is copied.
         let manifest = try PluginManifest.load(from: source)
         guard FileManager.default.fileExists(atPath: source.appendingPathComponent(manifest.entry).path) else {
-            throw PluginError("\(manifest.entry) not found")
+            throw PluginError(L("%@ not found", manifest.entry))
         }
 
         let keys: Set<URLResourceKey> = [.isSymbolicLinkKey, .isDirectoryKey, .fileSizeKey]
         guard let files = FileManager.default.enumerator(at: source, includingPropertiesForKeys: Array(keys)) else {
-            throw PluginError("The folder could not be read")
+            throw PluginError(L("The folder could not be read"))
         }
         var bytes = 0, count = 0
         for case let file as URL in files {
@@ -134,12 +134,12 @@ enum PluginInstaller {
             let values = try file.resourceValues(forKeys: keys)
             // A link could pass off any file of the user's as the plugin's.
             guard values.isSymbolicLink != true else {
-                throw PluginError("Plugins must not contain symbolic links (\(file.lastPathComponent))")
+                throw PluginError(L("Plugins must not contain symbolic links (%@)", file.lastPathComponent))
             }
             count += 1
             bytes += values.fileSize ?? 0
             guard bytes <= maxBytes, count <= maxFiles else {
-                throw PluginError("This folder is too large to be a plugin")
+                throw PluginError(L("This folder is too large to be a plugin"))
             }
         }
 
@@ -161,12 +161,12 @@ enum PluginInstaller {
         case 200:
             break
         case 404:
-            throw PluginError("GitHub has no such repository or branch, or it is private")
+            throw PluginError(L("GitHub has no such repository or branch, or it is private"))
         case let status:
-            throw PluginError("GitHub answered with status \(status)")
+            throw PluginError(L("GitHub answered with status %@", "\(status)"))
         }
         let size = try downloaded.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
-        guard size <= maxBytes else { throw PluginError("This repository is too large to be a plugin") }
+        guard size <= maxBytes else { throw PluginError(L("This repository is too large to be a plugin")) }
         try FileManager.default.moveItem(at: downloaded, to: file)
     }
 
@@ -178,6 +178,6 @@ enum PluginInstaller {
         process.standardError = FileHandle.nullDevice
         try process.run()
         process.waitUntilExit()
-        guard process.terminationStatus == 0 else { throw PluginError("The download could not be unpacked") }
+        guard process.terminationStatus == 0 else { throw PluginError(L("The download could not be unpacked")) }
     }
 }

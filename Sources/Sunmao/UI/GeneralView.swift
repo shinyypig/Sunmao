@@ -10,8 +10,24 @@ struct GeneralView: View {
 
     var body: some View {
         Form {
-            Section("Startup") {
-                Toggle("Launch at login", isOn: Binding(
+            Section {
+                Picker(L("Language"), selection: Binding(
+                    get: { Localization.shared.choice },
+                    set: { Localization.shared.choice = $0 }
+                )) {
+                    Text(L("Same as macOS")).tag(Language?.none)
+                    ForEach(Language.allCases, id: \.self) { Text($0.name).tag(Language?.some($0)) }
+                }
+                Picker(L("Appearance"), selection: Binding(
+                    get: { Appearance.shared.choice },
+                    set: { Appearance.shared.choice = $0 }
+                )) {
+                    ForEach(Appearance.Choice.allCases, id: \.self) { Text($0.label).tag($0) }
+                }
+            }
+
+            Section(L("Startup")) {
+                Toggle(L("Launch at login"), isOn: Binding(
                     get: { login.isEnabled },
                     set: { login.setEnabled($0) }
                 ))
@@ -20,34 +36,34 @@ struct GeneralView: View {
                         Label(message, systemImage: "exclamationmark.triangle")
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
-                        Button("Open Login Items Settings…") { LoginItem.openSystemSettings() }
+                        Button(L("Open Login Items Settings…")) { LoginItem.openSystemSettings() }
                             .buttonStyle(.link)
                     }
                 }
             }
 
-            Section("Plugins") {
+            Section(L("Plugins")) {
                 Toggle(isOn: Binding(get: { plugins.isPaused }, set: { plugins.setPaused($0) })) {
-                    Text("Pause all plugins")
-                    Text("Stops every plugin until you turn this off. Which ones are enabled is kept.")
+                    Text(L("Pause all plugins"))
+                    Text(L("Stops every plugin until you turn this off. Which ones are enabled is kept."))
                 }
-                LabeledContent("Plugins folder") {
-                    Button("Open") { FileActions.openPluginsFolder() }
+                LabeledContent(L("Plugins folder")) {
+                    Button(L("Open")) { FileActions.openPluginsFolder() }
                 }
-                LabeledContent("Read all plugins again from disk") {
-                    Button("Reload") { plugins.reloadAll() }
+                LabeledContent(L("Read all plugins again from disk")) {
+                    Button(L("Reload")) { plugins.reloadAll() }
                 }
             }
 
-            Section("Permissions") {
+            Section(L("Permissions")) {
                 ForEach(Permission.allCases) { permission in
                     LabeledContent {
                         if permissions.isGranted(permission) {
-                            Label("Granted", systemImage: "checkmark.circle.fill")
+                            Label(L("Granted"), systemImage: "checkmark.circle.fill")
                                 .foregroundStyle(.green)
                         } else {
-                            Button("Grant…") { permission.request() }
-                            Button("Open Settings") { permission.openSettings() }
+                            Button(L("Grant…")) { permission.request() }
+                            Button(L("Open Settings")) { permission.openSettings() }
                         }
                     } label: {
                         Text(permission.title)
@@ -57,7 +73,7 @@ struct GeneralView: View {
             }
 
             Section {
-                Button("Quit Sunmao") { NSApp.terminate(nil) }
+                Button(L("Quit Sunmao")) { NSApp.terminate(nil) }
             }
         }
         .formStyle(.grouped)

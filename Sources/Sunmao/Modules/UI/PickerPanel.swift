@@ -29,7 +29,7 @@ final class PickerPanel: NSObject {
     let panel: NSPanel
     let field = NSTextField()
     private let table = NSTableView()
-    private let emptyLabel = NSTextField(labelWithString: "No Matches")
+    private let emptyLabel = NSTextField(labelWithString: L("No Matches"))
 
     /// How long to wait after closing before reporting the choice. The window
     /// server moves the keyboard focus asynchronously.
@@ -166,7 +166,7 @@ final class PickerPanel: NSObject {
         let content = NSVisualEffectView.rounded(material: .menu, radius: 16)
         content.frame = NSRect(origin: .zero, size: panel.frame.size)
 
-        field.placeholderString = placeholder ?? "Search"
+        field.placeholderString = placeholder ?? L("Search")
         field.font = .systemFont(ofSize: 22)
         field.isBordered = false
         field.drawsBackground = false

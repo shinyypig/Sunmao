@@ -1,0 +1,18 @@
+{
+  "Middle Click": "中键点击",
+  "Tap the trackpad with three or four fingers for a middle click.": "用三指或四指轻点触控板，相当于点击鼠标中键。",
+  "Fingers": "手指数",
+  "Click": "点击",
+  "Middle button": "中键",
+  "Left button": "左键",
+  "Right button": "右键",
+  "Tap speed": "轻点速度",
+  "How quickly the fingers must be off the trackpad again.": "手指需要多快离开触控板。",
+  "Quick": "快",
+  "Normal": "标准",
+  "Relaxed": "宽松",
+  "Movement tolerance": "移动容差",
+  "How far the fingers may slide during a tap. Choose High if taps are missed, Low if swipes click.": "轻点时手指可以滑动多远。识别不到就调高，滑动时误触就调低。",
+  "Low": "低",
+  "High": "高"
+}

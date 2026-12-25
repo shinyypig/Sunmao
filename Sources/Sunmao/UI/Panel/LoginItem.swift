@@ -51,11 +51,11 @@ enum LoginItem {
         var errorDescription: String? {
             switch self {
             case .needsApproval:
-                "Allow Sunmao under Login Items in System Settings to start it at login."
+                L("Allow Sunmao under Login Items in System Settings to start it at login.")
             case .badSignature:
-                "macOS does not accept this copy’s code signature for starting at login."
+                L("macOS does not accept this copy’s code signature for starting at login.")
             case .other(let message):
-                "Could not change Launch at Login: \(message)"
+                L("Could not change Launch at Login: %@", message)
             }
         }
     }

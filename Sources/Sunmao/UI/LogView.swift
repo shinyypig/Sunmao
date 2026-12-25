@@ -11,27 +11,27 @@ struct LogView: View {
             LogTextView(entries: feed.entries, generation: feed.generation)
                 .overlay {
                     if feed.entries.isEmpty {
-                        Text(feed.level == .debug ? "No Log Entries" : "No Log Entries at This Level")
+                        Text(feed.level == .debug ? L("No Log Entries") : L("No Log Entries at This Level"))
                             .foregroundStyle(.secondary)
                     }
                 }
             Divider()
             HStack {
-                Picker("Level", selection: Binding(get: { feed.level }, set: { feed.setLevel($0) })) {
-                    Text("Debug").tag(LogStore.Level.debug)
-                    Text("Info").tag(LogStore.Level.info)
-                    Text("Warnings").tag(LogStore.Level.warn)
-                    Text("Errors").tag(LogStore.Level.error)
+                Picker(L("Level"), selection: Binding(get: { feed.level }, set: { feed.setLevel($0) })) {
+                    Text(L("Debug")).tag(LogStore.Level.debug)
+                    Text(L("Info")).tag(LogStore.Level.info)
+                    Text(L("Warnings")).tag(LogStore.Level.warn)
+                    Text(L("Errors")).tag(LogStore.Level.error)
                 }
                 .fixedSize()
-                .help("Shows this level and everything more serious. The log file has all of it.")
-                Button("Open Log File") { FileActions.openLog(for: source) }
+                .help(L("Shows this level and everything more serious. The log file has all of it."))
+                Button(L("Open Log File")) { FileActions.openLog(for: source) }
                 Spacer()
-                Button("Copy All", action: copyAll)
+                Button(L("Copy All"), action: copyAll)
                     .disabled(feed.entries.isEmpty)
-                Button("Clear") { feed.clear() }
+                Button(L("Clear")) { feed.clear() }
                     .disabled(feed.entries.isEmpty)
-                    .help("Clears this view. The log file is kept.")
+                    .help(L("Clears this view. The log file is kept."))
             }
             .padding(10)
         }
@@ -77,7 +77,7 @@ final class LogScrollView: NSScrollView {
         textView.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude)
         textView.textContainer?.widthTracksTextView = true
         textView.textContainerInset = NSSize(width: 6, height: 8)
-        textView.setAccessibilityLabel("Log")
+        textView.setAccessibilityLabel(L("Log"))
         documentView = textView
         hasVerticalScroller = true
     }

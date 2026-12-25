@@ -155,9 +155,9 @@ final class HotkeyRecorderButton: NSButton {
 
     private func updateTitle() {
         if phase == .recording {
-            title = "Type shortcut…"
+            title = L("Type shortcut…")
         } else if combo.isEmpty {
-            title = "Record Shortcut"
+            title = L("Record Shortcut")
         } else {
             // A plugin or a manifest can hold something that does not parse.
             title = HotkeyText.symbols(for: combo) ?? combo

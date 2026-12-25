@@ -174,7 +174,7 @@ final class UIModule: HostModule {
 
     private func shelf(_ arguments: [JSValue]) throws -> Any? {
         let options = try UIOptions(arguments.value(at: 0), "options")
-        let placeholder = try options.string("placeholder") ?? "Search"
+        let placeholder = try options.string("placeholder") ?? L("Search")
         guard let values = try options.array("items") else { throw PluginError("items must be an array") }
         let items = try shelfItems(values)
 

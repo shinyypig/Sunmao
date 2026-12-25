@@ -27,8 +27,18 @@ struct ShelfItem: Identifiable {
 @MainActor
 @Observable
 final class ShelfModel {
-    enum Filter: String, CaseIterable {
-        case all = "All", text = "Text", images = "Images", files = "Files", pinned = "Pinned"
+    enum Filter: CaseIterable {
+        case all, text, images, files, pinned
+
+        var label: String {
+            switch self {
+            case .all: L("All")
+            case .text: L("Text")
+            case .images: L("Images")
+            case .files: L("Files")
+            case .pinned: L("Pinned")
+            }
+        }
 
         func includes(_ item: ShelfItem) -> Bool {
             switch self {

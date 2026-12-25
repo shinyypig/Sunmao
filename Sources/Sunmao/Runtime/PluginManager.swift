@@ -163,7 +163,7 @@ final class PluginManager {
         try FileManager.default.moveItem(at: candidate.folder, to: destination)
         LogStore.shared.log("host", .info, "installed \(id) \(candidate.manifest.version)")
 
-        guard let record = installed(id) else { throw PluginError("The plugin could not be read after installing it") }
+        guard let record = installed(id) else { throw PluginError(L("The plugin could not be read after installing it")) }
         return record
     }
 
@@ -333,7 +333,7 @@ final class PluginManager {
         guard added.isEmpty else {
             enabled.remove(id)
             let list = added.map { $0.hasPrefix("host:") ? "host " + $0.dropFirst(5) : $0 }.joined(separator: ", ")
-            let message = "Disabled: it now asks for more than you approved (\(list)). Review it and enable it again."
+            let message = L("Disabled: it now asks for more than you approved (%@). Review it and enable it again.", list)
             records[index] = PluginRecord(
                 id: id, folder: record.folder, directory: record.directory, manifest: manifest,
                 state: .failed(message)

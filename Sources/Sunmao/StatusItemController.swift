@@ -57,8 +57,8 @@ final class StatusItemController: NSObject {
         statusItem.button?.image = StatusIcon.image(needsAttention: count > 0, isPaused: isPaused)
 
         var notes: [String] = []
-        if isPaused { notes.append("All plugins are paused") }
-        if count > 0 { notes.append(count == 1 ? "1 plugin needs attention" : "\(count) plugins need attention") }
+        if isPaused { notes.append(L("All plugins are paused")) }
+        if count > 0 { notes.append(count == 1 ? L("1 plugin needs attention") : L("%@ plugins need attention", "\(count)")) }
         statusItem.button?.toolTip = notes.isEmpty ? nil : notes.joined(separator: "\n")
     }
 
@@ -84,6 +84,8 @@ final class StatusItemController: NSObject {
         }
     }
 
+    func languageChanged() { updateIcon() }
+
     // MARK: Panel
 
     private func makePanelContent() -> NSViewController {
@@ -105,9 +107,9 @@ final class StatusItemController: NSObject {
 
     private func showMenu(from button: NSStatusBarButton) {
         let menu = NSMenu()
-        menu.addItem(withTitle: "Settings…", action: #selector(openPlugins), keyEquivalent: ",").target = self
+        menu.addItem(withTitle: L("Settings…"), action: #selector(openPlugins), keyEquivalent: ",").target = self
         menu.addItem(.separator())
-        menu.addItem(withTitle: "Quit Sunmao", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        menu.addItem(withTitle: L("Quit Sunmao"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
 
         // The system places a status item's own menu correctly, but while
         // there is one, every click opens it. So it is set for one click.
