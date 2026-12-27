@@ -32,6 +32,7 @@ Tick the apps in a list of those on your Mac. An app can only be in one of the t
 ## Install
 
 In Sunmao: Settings, the + below the list, then `shinyypig/sunmao-plugin-auto-input`.
+Needs Sunmao 0.2.0 or later.
 
 ## Permissions
 

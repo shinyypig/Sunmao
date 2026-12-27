@@ -20,6 +20,7 @@ Copy an invitation to a meeting, and a button to join it appears in the menu bar
 ## Install
 
 In Sunmao: Settings, the + below the list, then `shinyypig/sunmao-plugin-join-meeting`.
+Needs Sunmao 0.2.0 or later.
 
 ## Permissions
 

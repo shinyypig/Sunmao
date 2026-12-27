@@ -62,6 +62,9 @@
 | **截图** | 截取窗口或区域，批注后保存或复制 | [`shinyypig/sunmao-plugin-screenshot`](https://github.com/shinyypig/sunmao-plugin-screenshot) |
 | **窗口贴边** | 在标题栏上滑动，让窗口贴边、最大化或最小化 | [`shinyypig/sunmao-plugin-window-snap`](https://github.com/shinyypig/sunmao-plugin-window-snap) |
 | **中键点击** | 三指轻点当作鼠标中键 | [`shinyypig/sunmao-plugin-middle-click`](https://github.com/shinyypig/sunmao-plugin-middle-click) |
+| **自动切换输入法** | 换 app 时自动切换中英文输入法 | [`shinyypig/sunmao-plugin-auto-input`](https://github.com/shinyypig/sunmao-plugin-auto-input) |
+| **一键入会** | 复制腾讯会议、飞书或 Zoom 邀请，点一下就加入 | [`shinyypig/sunmao-plugin-join-meeting`](https://github.com/shinyypig/sunmao-plugin-join-meeting) |
+| **索尼 WH-1000XM6** | 在菜单栏查看耳机电量，切换降噪和均衡器 | [`shinyypig/sunmao-plugin-sony-xm6`](https://github.com/shinyypig/sunmao-plugin-sony-xm6) |
 | **菜单栏天气** | 在菜单栏显示气温 | [`shinyypig/sunmao-plugin-menubar-weather`](https://github.com/shinyypig/sunmao-plugin-menubar-weather) |
 | **你好** | 最小的插件，适合当起点 | [`shinyypig/sunmao-plugin-hello`](https://github.com/shinyypig/sunmao-plugin-hello) |
 
@@ -81,6 +84,8 @@
 | --- | --- |
 | 辅助功能 | 模拟按键和点击、移动窗口、读取选中的文字 |
 | 屏幕录制 | 截图 |
+
+蓝牙权限只在有插件用到时才会询问。
 
 ### 自己编译
 
