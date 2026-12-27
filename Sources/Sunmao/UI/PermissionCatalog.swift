@@ -45,6 +45,11 @@ enum PermissionCatalog {
             symbolName: "network", kind: .sensitive
         ),
         PermissionInfo(
+            id: "bluetooth", title: L("Use Bluetooth Devices"),
+            explanation: L("Can connect to paired devices that have the services it declares, control them, and exchange data with them."),
+            symbolName: "headphones", kind: .sensitive
+        ),
+        PermissionInfo(
             id: "selection", title: L("Read Selected Text"),
             explanation: L("Can read the text you have selected in any app, at any time."),
             symbolName: "selection.pin.in.out", kind: .sensitive

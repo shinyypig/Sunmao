@@ -3,7 +3,8 @@ import JavaScriptCore
 
 /// `sunmao.ui`: everything a plugin can put on screen.
 ///
-///     sunmao.ui.hud(text, {duration})
+///     sunmao.ui.hud(text, {duration, symbol})
+///     sunmao.ui.card({title, subtitle, symbol, level, duration})
 ///     sunmao.ui.pick({items, placeholder})                 -> Promise<item | null>
 ///     sunmao.ui.shelf({items, placeholder, onChoose, onPin, onRemove, onClear})
 ///         -> Promise<{ids, plain} | null>
@@ -53,6 +54,7 @@ final class UIModule: HostModule {
 
     func install(into namespace: JSValue) {
         namespace.setFunction("hud") { [unowned self] arguments in try self.hud(arguments) }
+        namespace.setFunction("card") { [unowned self] arguments in try self.card(arguments) }
         namespace.setFunction("pick") { [unowned self] arguments in try self.pick(arguments) }
         namespace.setFunction("shelf") { [unowned self] arguments in try self.shelf(arguments) }
         namespace.setFunction("updateShelf") { [unowned self] arguments in
@@ -87,6 +89,7 @@ final class UIModule: HostModule {
             PickerPanel.dismiss(owner: owner)
             ShelfPanel.dismiss(owner: owner)
             HUDOverlay.shared.dismiss(owner: owner)
+            CardOverlay.shared.dismiss(owner: owner)
         }
     }
 
@@ -112,12 +115,37 @@ final class UIModule: HostModule {
     private func hud(_ arguments: [JSValue]) throws -> Any? {
         let text = String(try arguments.string(at: 0, "text").prefix(UIModule.maxHUDLength))
         guard text.contains(where: { !$0.isWhitespace }) else { throw PluginError("text must not be empty") }
-        let duration = try UIOptions(arguments.value(at: 1), "options").number("duration") ?? 1.5
+        let options = try UIOptions(arguments.value(at: 1), "options")
+        let duration = try self.duration(in: options) ?? 1.5
+        let symbol = try options.text("symbol")
+        DispatchQueue.main.async { [owner] in
+            HUDOverlay.shared.show(text, symbol: symbol, duration: duration, owner: owner)
+        }
+        return nil
+    }
+
+    private func duration(in options: UIOptions) throws -> TimeInterval? {
+        guard let duration = try options.number("duration") else { return nil }
         guard duration > 0, duration <= UIModule.maxDuration else {
             throw PluginError("duration must be in seconds, more than 0 and at most \(Int(UIModule.maxDuration))")
         }
+        return duration
+    }
+
+    // MARK: card
+
+    private func card(_ arguments: [JSValue]) throws -> Any? {
+        let options = try UIOptions(arguments.value(at: 0), "options")
+        guard let title = try options.text("title") else { throw PluginError("title must be a string, and not empty") }
+        let level = try options.number("level")
+        if let level, !(0...100).contains(level) { throw PluginError("level must be from 0 to 100") }
+        let card = Card(
+            title: String(title.prefix(UIModule.maxHUDLength)),
+            subtitle: try options.text("subtitle").map { String($0.prefix(UIModule.maxHUDLength)) },
+            symbol: try options.text("symbol"), level: level.map { Int($0.rounded()) })
+        let duration = try self.duration(in: options) ?? 4
         DispatchQueue.main.async { [owner] in
-            HUDOverlay.shared.show(text, duration: duration, owner: owner)
+            CardOverlay.shared.show(card, duration: duration, owner: owner)
         }
         return nil
     }

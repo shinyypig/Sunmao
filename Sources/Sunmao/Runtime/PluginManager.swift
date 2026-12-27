@@ -123,12 +123,14 @@ final class PluginManager {
         return grants
     }
 
-    /// Everything a manifest asks for: permissions, hosts as `host:<name>`, and
-    /// addresses of apps as `link:<address>`.
+    /// Everything a manifest asks for: permissions, hosts as `host:<name>`,
+    /// addresses of apps as `link:<address>`, and Bluetooth services as
+    /// `bluetooth:<UUID>`.
     private static func grants(of manifest: PluginManifest) -> Set<String> {
         manifest.grantedPermissions
             .union((manifest.hosts ?? []).map { "host:" + $0.lowercased() })
             .union((manifest.links ?? []).map { "link:" + $0 })
+            .union((manifest.bluetooth ?? []).map { "bluetooth:" + $0.lowercased() })
     }
 
     private static let approvedKey = "approvedGrants"
@@ -218,11 +220,12 @@ final class PluginManager {
         return record
     }
 
-    /// Saved passwords were entered for the hosts and apps the old version could reach.
+    /// Saved passwords were entered for the hosts, apps and devices the old version could reach.
     /// One that reaches others gets none of them.
     static func takesSecretsElsewhere(_ new: PluginManifest, from old: PluginRecord) -> Bool {
         let targets = { (manifest: PluginManifest?) in
-            Set((manifest?.hosts ?? []).map { $0.lowercased() } + (manifest?.links ?? []))
+            Set((manifest?.hosts ?? []).map { $0.lowercased() } + (manifest?.links ?? [])
+                + (manifest?.bluetooth ?? []).map { $0.lowercased() })
         }
         return !targets(new).isSubset(of: targets(old.manifest))
     }

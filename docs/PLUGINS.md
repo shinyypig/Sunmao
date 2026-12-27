@@ -46,6 +46,7 @@ my-plugin/
 | `permissions` | no | What the plugin needs, from the table below. |
 | `hosts` | no | Host names `sunmao.http` may contact and `sunmao.apps.open` may open: exact, or `*.example.com`. |
 | `links` | no | Addresses of apps `sunmao.apps.open` may open, without parameters: `wemeet://page/inmeeting`. |
+| `bluetooth` | no | Services of Bluetooth devices `sunmao.bluetooth` may talk to, as full UUIDs. |
 | `settings` | no | What the user can change, see [Settings](#settings). |
 
 Ask for the permissions the plugin needs and no others. The user reads the
@@ -125,6 +126,7 @@ when the user changes it. Texts without a translation stay in English.
 | [`sunmao.storage`](api/storage.md) | none | Persistent key-value store: `get`, `set`, `remove`, `keys` | |
 | [`sunmao.image`](api/image.md) | none | Save and release image handles | |
 | [`sunmao.apps`](api/apps.md) | `apps` | Running apps, switching and starting, opening web pages and app links | |
+| [`sunmao.bluetooth`](api/bluetooth.md) | `bluetooth` | Connect paired devices and exchange bytes with a service they offer | Bluetooth |
 | [`sunmao.power`](api/power.md) | `power` | Keep the Mac awake | |
 | [`sunmao.selection`](api/selection.md) | `selection` | Read the text selected in any app | Accessibility |
 | [`sunmao.gesture`](api/gesture.md) | `gesture` | Trackpad taps and swipes with N fingers | |
@@ -134,7 +136,7 @@ when the user changes it. Texts without a translation stay in English.
 | [`sunmao.ocr`](api/ocr.md) | `ocr` | Recognize text in an image | |
 | [`sunmao.clipboard`](api/clipboard.md) | `clipboardWrite`; `clipboard` | Write to the clipboard; also read and watch it | |
 | [`sunmao.window`](api/window.md) | `window` | Find, move, resize and focus windows | Accessibility |
-| [`sunmao.ui`](api/ui.md) | `ui` | HUD, picker, shelf of cards, pinned images, menu bar items, color picker | |
+| [`sunmao.ui`](api/ui.md) | `ui` | HUD, card, picker, shelf of cards, pinned images, menu bar items, color picker | |
 | [`sunmao.http`](api/http.md) | `http` | HTTPS requests to the declared hosts | |
 | [`sunmao.notify`](api/notify.md) | `notify` | User notifications | Notifications |
 
@@ -153,7 +155,7 @@ Conventions that hold everywhere:
   translation. The ones to expect in ordinary use also have a `code`, which
   never changes: `accessibility-missing`, `screen-recording-missing`, `busy`,
   `clip-missing`, `clipboard-denied`, `keychain`,
-  `no-app`. Do not compare messages.
+  `no-app`, `bluetooth-missing`, `unreachable`. Do not compare messages.
 - Errors say what was wrong and, where possible, how to fix it. Using a
   namespace the manifest does not list throws an error naming the
   permission to add.
@@ -183,7 +185,8 @@ plugin, push it to a public repository with `manifest.json` at the top level.
 Installing makes a copy, without `.git`. Symbolic links, more than 2,000
 files or more than 50 MB are refused. A plugin with the same `id` is replaced
 after asking; its settings and data stay, but it has to be enabled again, and
-saved `secret` settings are deleted if the new one lists other hosts or links. The
+saved `secret` settings are deleted if the new one lists other hosts, links or
+Bluetooth services. The
 Remove button in a plugin's overview deletes its settings, data and log too.
 
 ## Developing
@@ -216,3 +219,5 @@ Each of these is a complete plugin in a few dozen lines:
   key setting per action, and windows.
 - [`menubar-weather`](../plugins/menubar-weather): http, timer, menu bar item;
   fetches again when a setting changes.
+- [`sony-xm6`](../plugins/sony-xm6): Bluetooth, a menu that follows a device,
+  and a protocol with an allow list. Longer than the others.

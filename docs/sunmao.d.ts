@@ -86,6 +86,38 @@ interface SunmaoApps {
   open(url: string): Promise<void>;
 }
 
+/** Permission `bluetooth`. */
+interface BluetoothDevice {
+  readonly id: string;
+  name: string;
+  connected: boolean;
+  /** The Mac's sound goes there. */
+  output: boolean;
+  /** In percent, null if macOS does not know it. */
+  battery: number | null;
+}
+/** Sees only paired devices with a service in the manifest's `bluetooth`. */
+interface SunmaoBluetooth {
+  devices(): Promise<BluetoothDevice[]>;
+  /** When a device connects or disconnects, or the sound goes elsewhere. */
+  onChange(callback: () => void): Undo;
+  /** Connects if needed, and sends the Mac's sound there. Rejects with code `unreachable`. */
+  connect(id: string): Promise<void>;
+  disconnect(id: string): Promise<void>;
+  /** Opens a channel of bytes to a service. Resolves with its number. */
+  open(id: string, options: {
+    /** The UUID, as in the manifest. */
+    service: string;
+    /** In pieces of any length. */
+    onData: (bytes: number[]) => void;
+    /** When it was not closed with `close`. */
+    onClose?: () => void;
+  }): Promise<number>;
+  /** Throws if the channel is closed. */
+  send(channel: number, bytes: number[]): void;
+  close(channel: number): void;
+}
+
 /** Permission `clipboard`; for `writeText` and `writeImage` alone, `clipboardWrite`. */
 interface Clip {
   id: string;
@@ -249,10 +281,26 @@ interface ShelfCard {
 }
 interface ShelfChoice { ids: string[]; plain: boolean }
 /** Either a title, or `separator: true` alone. */
-interface MenuEntry { title?: string; onClick?: () => void; checked?: boolean; separator?: boolean }
+interface MenuEntry {
+  title?: string;
+  onClick?: () => void;
+  checked?: boolean;
+  separator?: boolean;
+  /** Makes the entry a heading, with this on the right. */
+  detail?: string;
+  detailSymbol?: string;
+  /** Instead of all others: segments, of which one is checked. */
+  choices?: { title: string; symbol: string; checked?: boolean; onClick?: () => void }[];
+  /** Makes the entry a line that unfolds, and shows the checked tile. `curve` is from -1 to 1. */
+  tiles?: { title: string; checked?: boolean; curve?: number[]; onClick?: () => void }[];
+  /** Below the tiles. */
+  switches?: { title: string; checked?: boolean; onClick?: () => void }[];
+}
 interface SunmaoUI {
   /** A short message near the bottom of the screen. */
-  hud(text: string, options?: { duration?: number }): void;
+  hud(text: string, options?: { duration?: number; symbol?: string }): void;
+  /** `level` is in percent, shown as a ring. */
+  card(options: { title: string; subtitle?: string; symbol?: string; level?: number; duration?: number }): void;
   /** A searchable list. Null when cancelled. */
   pick(options: { items: PickItem[]; placeholder?: string }): Promise<PickItem | null>;
   /** Cards along the bottom of the screen. Called while open, it closes. */
@@ -315,6 +363,7 @@ declare const sunmao: {
   translate(text: string, values?: { [name: string]: string | number }): string;
   readonly plugin: { readonly id: string; readonly name: string; readonly version: string };
   readonly apps: SunmaoApps;
+  readonly bluetooth: SunmaoBluetooth;
   readonly clipboard: SunmaoClipboard;
   readonly gesture: SunmaoGesture;
   readonly hotkey: SunmaoHotkey;
@@ -350,5 +399,5 @@ interface Error {
   /** In the user's language where there is a translation, for showing. */
   userMessage?: string;
   /** Only for errors to expect in ordinary use. Never changes. */
-  code?: "accessibility-missing" | "screen-recording-missing" | "busy" | "clip-missing" | "clipboard-denied" | "keychain" | "no-app";
+  code?: "accessibility-missing" | "screen-recording-missing" | "busy" | "clip-missing" | "clipboard-denied" | "keychain" | "no-app" | "bluetooth-missing" | "unreachable";
 }

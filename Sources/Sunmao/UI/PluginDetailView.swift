@@ -151,11 +151,12 @@ struct PluginDetailView: View {
         }
     }
 
-    /// With the addresses of apps. Listed once, under the permission that uses them.
+    /// With the addresses of apps, and Bluetooth services. Listed once, under the permission that uses them.
     private func hosts(for permission: String, in manifest: PluginManifest) -> [String]? {
         let hosts = manifest.hosts ?? []
         switch permission {
         case "http": return hosts
+        case "bluetooth": return manifest.bluetooth.map { $0.map { $0.lowercased() } }
         case "apps":
             let targets = (manifest.links ?? []) + (manifest.grantedPermissions.contains("http") ? [] : hosts)
             return targets.isEmpty ? nil : targets

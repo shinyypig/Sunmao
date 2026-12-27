@@ -40,6 +40,8 @@
 	<!-- Menu bar app: no Dock icon, no main menu. -->
 	<key>LSUIElement</key>
 	<true/>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>A plugin wants to connect to and control your headphones or another Bluetooth device.</string>
 	<key>NSDesktopFolderUsageDescription</key>
 	<string>A plugin wants to save an image to your Desktop.</string>
 	<key>NSDownloadsFolderUsageDescription</key>

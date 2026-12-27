@@ -11,12 +11,12 @@ final class HUDOverlay {
     private var panel: NSPanel?
     private var owner: UUID?
 
-    func show(_ text: String, duration: TimeInterval, owner: UUID) {
+    func show(_ text: String, symbol: String?, duration: TimeInterval, owner: UUID) {
         guard let screen = NSScreen.withPointer else { return }
         let replacing = panel != nil
         panel?.orderOut(nil)
 
-        let panel = HUDOverlay.makePanel(text: text, visibleFrame: screen.visibleFrame)
+        let panel = HUDOverlay.makePanel(text: text, symbol: symbol, visibleFrame: screen.visibleFrame)
         self.panel = panel
         self.owner = owner
 
@@ -58,7 +58,19 @@ final class HUDOverlay {
         }
     }
 
-    static func makePanel(text: String, visibleFrame: CGRect) -> NSPanel {
+    private static let pictureSpacing: CGFloat = 8
+
+    /// Nil for a name that is not an SF Symbol: the text still says it all.
+    private static func makePicture(_ symbol: String) -> NSImageView? {
+        guard let image = Symbols.image(symbol)?
+            .withSymbolConfiguration(.init(pointSize: 40, weight: .regular)) else { return nil }
+        let view = NSImageView(image: image)
+        view.contentTintColor = .labelColor
+        view.imageScaling = .scaleNone
+        return view
+    }
+
+    static func makePanel(text: String, symbol: String?, visibleFrame: CGRect) -> NSPanel {
         let label = NSTextField(wrappingLabelWithString: text)
         label.isSelectable = false
         label.font = .systemFont(ofSize: 16, weight: .medium)
@@ -69,7 +81,12 @@ final class HUDOverlay {
 
         let maxWidth = min(UILayout.hudMaxTextWidth, visibleFrame.width - 2 * UILayout.hudPadding.width)
         let textSize = label.sizeThatFits(NSSize(width: maxWidth, height: .greatestFiniteMagnitude))
-        let frame = UILayout.hudFrame(textSize: textSize, in: visibleFrame)
+        let picture = symbol.flatMap(makePicture)
+        let pictureSize = picture?.fittingSize ?? .zero
+        let contentSize = NSSize(
+            width: max(textSize.width, pictureSize.width),
+            height: textSize.height + (picture == nil ? 0 : pictureSize.height + pictureSpacing))
+        let frame = UILayout.hudFrame(textSize: contentSize, in: visibleFrame)
 
         let panel = NSPanel(
             contentRect: frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false
@@ -81,6 +98,14 @@ final class HUDOverlay {
         background.frame = NSRect(origin: .zero, size: frame.size)
         label.frame = background.bounds.insetBy(dx: UILayout.hudPadding.width, dy: UILayout.hudPadding.height)
         background.addSubview(label)
+        if let picture {
+            // The origin is at the bottom left.
+            picture.frame = NSRect(
+                x: label.frame.minX, y: label.frame.maxY - pictureSize.height,
+                width: label.frame.width, height: pictureSize.height)
+            label.frame.size.height -= pictureSize.height + pictureSpacing
+            background.addSubview(picture)
+        }
         panel.contentView = background
         return panel
     }

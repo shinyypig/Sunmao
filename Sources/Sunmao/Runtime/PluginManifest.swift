@@ -43,6 +43,9 @@ struct PluginManifest: Decodable, Equatable {
     /// Addresses of apps that `apps.open` may open, without parameters, such as
     /// `wemeet://page/inmeeting`. See `AppLinks`.
     var links: [String]?
+    /// Bluetooth services the plugin may talk to, as UUIDs. It sees only the
+    /// paired devices that offer one of them.
+    var bluetooth: [String]?
     /// Settings the host shows for the plugin. See `SettingDefinition`.
     var settings: [SettingDefinition]?
 
@@ -109,6 +112,9 @@ struct PluginManifest: Decodable, Equatable {
                 throw PluginError("manifest.json: links: \"\(link)\": \(problem)")
             }
         }
+        for service in bluetooth ?? [] where UUID(uuidString: service) == nil {
+            throw PluginError("manifest.json: bluetooth: \"\(service)\" is not the full UUID of a service")
+        }
         guard !entry.contains(".."), !entry.hasPrefix("/") else {
             throw PluginError("manifest.json: main must be a path inside the plugin folder")
         }
@@ -143,6 +149,8 @@ struct PluginError: LocalizedError {
         case clipboardDenied = "clipboard-denied"
         case keychain
         case noApp = "no-app"
+        case bluetoothMissing = "bluetooth-missing"
+        case unreachable
     }
 
     let message: String
@@ -176,6 +184,21 @@ struct PluginError: LocalizedError {
     static var noApp: PluginError {
         PluginError("no app is installed that opens this address", code: .noApp,
                     userMessage: L("no app is installed that opens this address"))
+    }
+
+    static var bluetoothMissing: PluginError {
+        PluginError("Bluetooth permission is not granted to Sunmao", code: .bluetoothMissing,
+                    userMessage: L("Bluetooth permission is not granted to Sunmao"))
+    }
+
+    static var deviceUnreachable: PluginError {
+        PluginError("the device did not answer", code: .unreachable, userMessage: L("The device did not answer"))
+    }
+
+    /// Most often because another device, such as a phone, has the channel.
+    static func channelRefused(_ status: Int32) -> PluginError {
+        PluginError("the device did not open the channel (error \(String(UInt32(bitPattern: status), radix: 16)))",
+                    code: .unreachable, userMessage: L("The device did not answer"))
     }
 
     static var clipMissing: PluginError {

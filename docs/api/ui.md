@@ -16,6 +16,8 @@ fades out. It never takes the focus and ignores the mouse.
 
 - `text`: string, not empty. At most 4 lines are shown; the rest is cut off.
 - `options.duration`: seconds, more than 0, at most 60. Default 1.5.
+- `options.symbol`: SF Symbol name, shown above the text. An unknown one is
+  left out.
 
 Returns nothing. There is one overlay for all plugins: a new text replaces
 the current one at once.
@@ -27,6 +29,30 @@ sunmao.ui.hud("Saved to Desktop", { duration: 3 });
 
 Throws: `text must be a string`, `text must not be empty`,
 `duration must be a number`, `duration must be in seconds, ...`.
+
+## card(options)
+
+Slides a small card in at the top right of the screen the pointer is on, for
+news about a device or something else with a state. It never takes the focus,
+ignores the mouse and is not kept in Notification Center.
+
+- `options.title`: string, required.
+- `options.subtitle`: string, shown smaller below the title.
+- `options.symbol`: SF Symbol name, shown on the left. An unknown one is left
+  out.
+- `options.level`: number from 0 to 100, shown as a ring on the right. It is
+  green, and red up to 20.
+- `options.duration`: seconds, more than 0, at most 60. Default 4.
+
+Returns nothing. There is one card for all plugins: a new one replaces the
+current one at once.
+
+```js
+sunmao.ui.card({ title: "Headphones", subtitle: "Connected", symbol: "headphones", level: 80 });
+```
+
+Throws: `title must be a string, and not empty`, `level must be from 0 to 100`,
+`duration must be in seconds, ...`.
 
 ## pick(options) -> Promise<item | null>
 
@@ -193,6 +219,23 @@ A menu entry is `{title, onClick, checked}` or `{separator: true}`:
 - `checked`: boolean, shows a check mark. It does not change by itself; pass
   a new menu to `update`.
 
+Three other kinds of entries:
+
+- `{title, detail, detailSymbol}` is a heading, with the text `detail` and the
+  SF Symbol `detailSymbol` on the right. It cannot be clicked.
+- `{choices: [{title, symbol, checked, onClick}]}` picks one of 1 to 6 values,
+  as segments with the symbols and the titles below them. Both are required;
+  keep the titles to a word, since long ones are cut off. A click checks a
+  segment and unchecks the others, and the menu stays open.
+- `{title, tiles, switches}` is a line that unfolds in the menu, for a
+  setting with many values. On the right it shows the title of the checked
+  tile. The menu stays open for all clicks, and the line is folded again when it
+  closes.
+  - `tiles`: array of 1 to 12 `{title, checked, curve, onClick}`, in rows of
+    three. A click checks a tile and unchecks the others. `curve`, optional, is
+    an array of numbers from -1 to 1; all tiles are drawn to the same scale.
+  - `switches`: array of up to 4 `{title, checked, onClick}`, below the tiles.
+
 ```js
 let on = true;
 const menu = () => [
@@ -209,7 +252,8 @@ const item = sunmao.ui.statusItem({ symbol: "bolt.fill", menu: menu() });
 
 `update({title, symbol, menu})` changes the fields that are given. A field
 left out stays; `null` removes it. `menu` is replaced as a whole. A menu that
-is open while it is updated changes the next time it is opened. `onClick`
+is open while it is updated changes at once if the new one has the same kinds of
+entries in the same order, and otherwise the next time it is opened. `onClick`
 cannot be changed.
 
 `remove()` removes the item. Calling it again does nothing.
