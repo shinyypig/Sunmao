@@ -1,0 +1,48 @@
+{
+  "id": "auto-input",
+  "name": "Auto Input Source",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "author": "shinyypig",
+  "homepage": "https://github.com/shinyypig/sunmao-plugin-auto-input",
+  "description": "Switches between English and Chinese when you change apps: always the same in the apps you list, and what you last used in all others.",
+  "icon": "globe",
+  "permissions": ["apps", "inputSource"],
+  "settings": [
+    {
+      "key": "english",
+      "type": "apps",
+      "title": "Always English in",
+      "description": "What you used there before does not matter.",
+      "default": [
+        "com.apple.Terminal",
+        "com.googlecode.iterm2",
+        "com.mitchellh.ghostty",
+        "dev.warp.Warp-Stable",
+        "com.microsoft.VSCode",
+        "com.apple.dt.Xcode"
+      ]
+    },
+    {
+      "key": "chinese",
+      "type": "apps",
+      "title": "Always Chinese in",
+      "description": "An app can only be in one of the two lists.",
+      "default": [
+        "com.tencent.xinWeChat",
+        "com.tencent.qq",
+        "com.electron.lark",
+        "com.bytedance.macos.feishu",
+        "com.alibaba.DingTalkMac",
+        "com.tencent.WeWorkMac"
+      ]
+    },
+    {
+      "key": "remember",
+      "type": "toggle",
+      "title": "Remember for other apps",
+      "description": "Go back to what you last used in the app. When off, other apps change nothing.",
+      "default": true
+    }
+  ]
+}

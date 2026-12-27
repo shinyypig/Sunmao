@@ -12,6 +12,9 @@ final class PluginSettingsModel {
     /// Why the keys just pressed were refused, by plugin and setting key.
     private var recorderProblems: [String: String] = [:]
 
+    /// The open list of a setting of the type `apps`.
+    private var chooser: (setting: String, model: AppChooserModel)?
+
     func storeChanged() {
         revision += 1
     }
@@ -23,6 +26,19 @@ final class PluginSettingsModel {
 
     func recorderProblem(_ setting: SettingDefinition, plugin id: String) -> String? {
         recorderProblems["\(id)/\(setting.key)"]
+    }
+
+    func chooser(_ setting: SettingDefinition, plugin id: String) -> Binding<AppChooserModel?> {
+        let name = "\(id)/\(setting.key)"
+        return Binding(
+            get: { self.chooser?.setting == name ? self.chooser?.model : nil },
+            set: { model in
+                if let model {
+                    self.chooser = (name, model)
+                } else if self.chooser?.setting == name {
+                    self.chooser = nil
+                }
+            })
     }
 
     func clearRecorderProblems() {
@@ -166,6 +182,15 @@ private struct PluginSettingRow: View {
             .fixedSize()
         case .hotkey:
             hotkeyField
+        case .apps:
+            AppsSetting(
+                title: setting.title, ids: apps(in: value), chooser: model.chooser(setting, plugin: pluginID)
+            ) { id in
+                // As it is now: the plugin may just have changed it.
+                var ids = Set(apps(in: SettingsStore.shared.value(for: setting, plugin: pluginID)))
+                if ids.remove(id) == nil { ids.insert(id) }
+                store(.list(ids.sorted()))
+            }
         case .secret:
             SecretField(title: setting.title, isSet: !string.isEmpty, placeholder: setting.placeholder) {
                 store(.string($0))
@@ -252,6 +277,10 @@ private struct PluginSettingRow: View {
 
     private var string: String {
         if case .string(let string) = value { string } else { "" }
+    }
+
+    private func apps(in value: SettingValue) -> [String] {
+        if case .list(let ids) = value { ids } else { [] }
     }
 
     private func store(_ value: SettingValue) {

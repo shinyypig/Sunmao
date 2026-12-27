@@ -59,8 +59,8 @@ Anything a user might want to change is a setting, especially every hot key.
 Do not write "change this line" comments: users do not edit `main.js`.
 
 Declare settings in the manifest, as above. Sunmao shows a control for each
-and stores the values. There are six types: `secret`, `toggle`, `text`, `number`,
-`select` and `hotkey`. In `main.js`:
+and stores the values. There are seven types: `secret`, `toggle`, `text`, `number`,
+`select`, `apps` and `hotkey`. In `main.js`:
 
 ```js
 // Follows the user's choice; no hot key while the setting is empty.
@@ -127,6 +127,7 @@ when the user changes it. Texts without a translation stay in English.
 | [`sunmao.image`](api/image.md) | none | Save and release image handles | |
 | [`sunmao.apps`](api/apps.md) | `apps` | Running apps, switching and starting, opening web pages and app links | |
 | [`sunmao.bluetooth`](api/bluetooth.md) | `bluetooth` | Connect paired devices and exchange bytes with a service they offer | Bluetooth |
+| [`sunmao.inputSource`](api/input-source.md) | `inputSource` | See and switch the keyboard layout or input method | |
 | [`sunmao.power`](api/power.md) | `power` | Keep the Mac awake | |
 | [`sunmao.selection`](api/selection.md) | `selection` | Read the text selected in any app | Accessibility |
 | [`sunmao.gesture`](api/gesture.md) | `gesture` | Trackpad taps and swipes with N fingers | |
@@ -219,5 +220,7 @@ Each of these is a complete plugin in a few dozen lines:
   key setting per action, and windows.
 - [`menubar-weather`](../plugins/menubar-weather): http, timer, menu bar item;
   fetches again when a setting changes.
+- [`auto-input`](../plugins/auto-input): apps, input sources, and storage that
+  remembers a choice per app.
 - [`sony-xm6`](../plugins/sony-xm6): Bluetooth, a menu that follows a device,
   and a protocol with an allow list. Longer than the others.

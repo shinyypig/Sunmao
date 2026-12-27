@@ -10,6 +10,7 @@ enum ModuleRegistry {
         HTTPModule.self,
         ImageModule.self,
         InputModule.self,
+        InputSourceModule.self,
         NotifyModule.self,
         OCRModule.self,
         PowerModule.self,

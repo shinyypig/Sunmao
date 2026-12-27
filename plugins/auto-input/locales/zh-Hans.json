@@ -1,0 +1,10 @@
+{
+  "Auto Input Source": "自动切换输入法",
+  "Switches between English and Chinese when you change apps: always the same in the apps you list, and what you last used in all others.": "换 app 时自动切换中英文：你指定的 app 固定用一种，其他 app 用你上次在那里用的。",
+  "Always English in": "固定用英文",
+  "Always Chinese in": "固定用中文",
+  "Remember for other apps": "记住其他 app",
+  "Go back to what you last used in the app. When off, other apps change nothing.": "回到你上次在那个 app 里用的输入法。关闭后，换到其他 app 时不切换。",
+  "What you used there before does not matter.": "不管你上次在那里用的是什么。",
+  "An app can only be in one of the two lists.": "一个 app 只能在其中一个名单里。"
+}

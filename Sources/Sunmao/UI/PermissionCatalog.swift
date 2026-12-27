@@ -75,6 +75,11 @@ enum PermissionCatalog {
             symbolName: "square.grid.2x2", kind: .ordinary
         ),
         PermissionInfo(
+            id: "inputSource", title: L("Switch Input Sources"),
+            explanation: L("Can see and change which keyboard layout or input method is in use. It does not see what you type."),
+            symbolName: "globe", kind: .ordinary
+        ),
+        PermissionInfo(
             id: "power", title: L("Keep the Mac Awake"),
             explanation: L("Can keep the screen on and the Mac from sleeping by itself."),
             symbolName: "cup.and.saucer", kind: .ordinary

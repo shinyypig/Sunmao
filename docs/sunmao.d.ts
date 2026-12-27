@@ -32,7 +32,7 @@ interface SunmaoSettings {
   get(key: string): any;
   /** Without secrets. */
   all(): { [key: string]: any };
-  set(key: string, value: boolean | number | string): void;
+  set(key: string, value: boolean | number | string | string[]): void;
   onChange(key: string, callback: (value: any) => void): Undo;
   /** `value` is missing for secrets. */
   onChange(callback: (key: string, value?: any) => void): Undo;
@@ -230,6 +230,24 @@ interface SunmaoOcr {
   }>;
 }
 
+interface SunmaoInputSourceInfo {
+  id: string;
+  /** What the input menu shows. */
+  name: string;
+  /** Main language, such as "en" or "zh-Hans". */
+  language: string | null;
+}
+
+/** Permission `inputSource`. The keyboard layout or input method in use. */
+interface SunmaoInputSource {
+  current(): SunmaoInputSourceInfo | null;
+  /** Those the user has turned on. */
+  list(): SunmaoInputSourceInfo[];
+  select(id: string): Promise<SunmaoInputSourceInfo>;
+  /** Called for every change, also those made with `select`. */
+  onChange(callback: (source: SunmaoInputSourceInfo) => void): Undo;
+}
+
 /** Permission `power`. */
 interface SunmaoPower {
   /** Until released, for `duration` seconds at most, or until the plugin unloads. */
@@ -370,6 +388,7 @@ declare const sunmao: {
   readonly http: SunmaoHttp;
   readonly image: SunmaoImages;
   readonly input: SunmaoInput;
+  readonly inputSource: SunmaoInputSource;
   readonly notify: SunmaoNotify;
   readonly ocr: SunmaoOcr;
   readonly power: SunmaoPower;

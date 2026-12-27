@@ -41,6 +41,7 @@ Anything a user might want to change is a setting, especially every hot key.
 | `text` | text field | string | `""` |
 | `number` | number field | number, not necessarily whole | `0` |
 | `select` | menu | the value of one of the `options` | the first option |
+| `apps` | list of the installed apps to tick | sorted array of bundle ids | `[]` |
 | `secret` | password field | string, `""` for none | always `""` |
 | `hotkey` | shortcut recorder | [key combo](hotkey.md#key-combos) string, `""` for none | `""` |
 
@@ -61,11 +62,11 @@ A mistake keeps the plugin from loading, with one of these errors:
 - `manifest.json: every setting needs a "key" string`
 - `manifest.json: two settings use the key "..."`
 - `manifest.json: setting "...": ...`, followed by
-  - `"type" must be one of toggle, text, number, select, hotkey, secret`
+  - `"type" must be one of toggle, text, number, select, hotkey, apps, secret`
   - `needs a "title" string`
   - `a select needs an "options" array`, `"options" must not be empty`,
     `each option must be a string, a number, or {"value", "title"}`
-  - `"default" must be a boolean, a number or a string`
+  - `"default" must be a boolean, a number, a string or an array of strings`
   - `a secret cannot have a default: the manifest is public`
   - `the default does not fit the type ...`
   - `the default must be one of the options`
@@ -88,7 +89,24 @@ plugin reads it with `get` like any other setting and can store one itself with
 { "key": "token", "type": "secret", "title": "API key", "placeholder": "sk-..." }
 ```
 
-## get(key) -> boolean | number | string
+### Apps
+
+Use `apps` instead of asking for names of apps in a `text` setting. The user ticks
+them in a list with icons and a search field.
+
+```json
+{ "key": "ignored", "type": "apps", "title": "Ignore", "default": ["com.apple.Terminal"] }
+```
+
+```js
+const { bundleId } = sunmao.apps.frontmost() ?? {}; // needs "apps"
+if (sunmao.settings.get("ignored").includes(bundleId)) return;
+```
+
+Ids of apps that are not installed are allowed, also in the default. They stay in the
+value and are not shown.
+
+## get(key) -> boolean | number | string | [string]
 
 The current value: what the user chose, otherwise the default. Never
 `undefined`, so no fallback is needed.
@@ -127,7 +145,7 @@ value is the same as resetting the setting.
 
 Throws the errors of `get`, and:
 
-- `value must be a boolean, a number or a string`
+- `value must be a boolean, a number, a string or an array of strings`
 - `value does not fit the setting "..." (...)`: wrong type, or not one of the
   options
 

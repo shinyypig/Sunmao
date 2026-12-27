@@ -1,10 +1,11 @@
 import Foundation
 
-/// The value of one setting: a boolean, a number or a string.
+/// The value of one setting: a boolean, a number, a string or a list of strings.
 enum SettingValue: Equatable, Decodable {
     case bool(Bool)
     case number(Double)
     case string(String)
+    case list([String])
 
     /// The value as JavaScript and JSON see it.
     var plain: Any {
@@ -14,6 +15,8 @@ enum SettingValue: Equatable, Decodable {
         case .number(let value):
             return value.rounded() == value && abs(value) < 1e15 ? Int(value) : value
         case .string(let value):
+            return value
+        case .list(let value):
             return value
         }
     }
@@ -25,6 +28,8 @@ enum SettingValue: Equatable, Decodable {
             self = isBoolean ? .bool(number.boolValue) : .number(number.doubleValue)
         } else if let string = plain as? String {
             self = .string(string)
+        } else if let list = plain as? [String] {
+            self = .list(list)
         } else {
             return nil
         }
@@ -36,6 +41,8 @@ enum SettingValue: Equatable, Decodable {
             self = .bool(value)
         } else if let value = try? container.decode(Double.self) {
             self = .number(value)
+        } else if let value = try? container.decode([String].self) {
+            self = .list(value)
         } else {
             self = .string(try container.decode(String.self))
         }
@@ -46,6 +53,7 @@ enum SettingValue: Equatable, Decodable {
         case .bool(let value): value ? "On" : "Off"
         case .number: "\(plain)"
         case .string(let value): value
+        case .list(let value): value.joined(separator: ", ")
         }
     }
 }
@@ -61,6 +69,7 @@ enum SettingValue: Equatable, Decodable {
 /// { "key": "maxItems", "type": "number", "title": "Items to keep", "default": 50, "min": 1, "max": 500 }
 /// { "key": "sound",    "type": "toggle", "title": "Play a sound", "default": false }
 /// { "key": "city",     "type": "text",   "title": "City", "placeholder": "Berlin" }
+/// { "key": "apps",     "type": "apps",   "title": "Ignore", "default": ["com.apple.Terminal"] }
 /// ```
 struct SettingDefinition: Decodable, Equatable {
     enum Kind: String, CaseIterable {
@@ -74,6 +83,9 @@ struct SettingDefinition: Decodable, Equatable {
         case select
         /// A shortcut recorder. Value: a key combo string, or `""` for none.
         case hotkey
+        /// Apps ticked in a list of those installed. Value: an array of bundle
+        /// ids, sorted. Default: none.
+        case apps
         /// A field for a password or an API key, kept in the keychain and
         /// never shown again. Value: string, `""` for none. Has no default.
         case secret
@@ -169,7 +181,7 @@ struct SettingDefinition: Decodable, Equatable {
         var given: SettingValue?
         if container.contains(.defaultValue) {
             guard let value = try? container.decode(SettingValue.self, forKey: .defaultValue) else {
-                throw fail("\"default\" must be a boolean, a number or a string")
+                throw fail("\"default\" must be a boolean, a number, a string or an array of strings")
             }
             given = value
         }
@@ -181,6 +193,10 @@ struct SettingDefinition: Decodable, Equatable {
             defaultValue = .string("")
         case (.number, nil):
             defaultValue = .number(0)
+        case (.apps, nil):
+            defaultValue = .list([])
+        case (.apps, .list(let ids)?):
+            defaultValue = .list(Set(ids).sorted())
         case (.select, nil):
             defaultValue = options[0].value
         case (.number, .number(let value)?):
@@ -222,6 +238,9 @@ struct SettingDefinition: Decodable, Equatable {
         case (.number, .number(let number)):
             guard number.isFinite else { return nil }
             return .number(Swift.min(Swift.max(number, min ?? -.infinity), max ?? .infinity))
+        case (.apps, .list(let ids)):
+            // In a fixed order, so that the same choice is the same value.
+            return .list(Set(ids).sorted())
         case (.select, _):
             return options.contains { $0.value == value } ? value : nil
         default:

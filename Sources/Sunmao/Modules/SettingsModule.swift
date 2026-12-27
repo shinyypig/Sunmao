@@ -6,7 +6,7 @@ import JavaScriptCore
 /// values; the plugin reads them and is told when one changes. Always
 /// available.
 ///
-///     sunmao.settings.get(key)                     -> boolean | number | string
+///     sunmao.settings.get(key)                     -> boolean | number | string | [string]
 ///     sunmao.settings.all()                        -> {key: value}
 ///     sunmao.settings.set(key, value)
 ///     sunmao.settings.onChange(key, (value) => {})        -> unsubscribe
@@ -51,7 +51,7 @@ final class SettingsModule: HostModule {
         namespace.setFunction("set") { [unowned self] arguments in
             let definition = try self.definition(arguments.string(at: 0, "key"))
             guard let raw = arguments.value(at: 1)?.toObject(), let value = SettingValue(plain: raw) else {
-                throw PluginError("value must be a boolean, a number or a string")
+                throw PluginError("value must be a boolean, a number, a string or an array of strings")
             }
             try SettingsStore.shared.set(value, for: definition, plugin: id)
             return nil
