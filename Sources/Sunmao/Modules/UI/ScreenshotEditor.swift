@@ -17,7 +17,7 @@ final class ScreenshotEditorModel {
 /// Lies exactly over the captured picture and draws the annotations.
 final class AnnotationCanvas: NSView, NSTextFieldDelegate {
     private let model: ScreenshotEditorModel
-    private let image: CGImage
+    private var image: CGImage
     private var pixelated: [AnnotationSize: NSImage] = [:]
     private var current: Annotation?
     private var field: NSTextField?
@@ -34,7 +34,24 @@ final class AnnotationCanvas: NSView, NSTextFieldDelegate {
     override var isFlipped: Bool { true }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
+    /// Shows another part of the screen. What was drawn stays where it is on
+    /// the screen, also if that is now outside.
+    func move(to frame: CGRect, image: CGImage) {
+        let shift = CGPoint(x: self.frame.minX - frame.minX, y: self.frame.minY - frame.minY)
+        for index in model.annotations.indices {
+            model.annotations[index].points = model.annotations[index].points.map {
+                CGPoint(x: $0.x + shift.x, y: $0.y + shift.y)
+            }
+        }
+        self.frame = frame
+        self.image = image
+        pixelated.removeAll()
+        needsDisplay = true
+    }
+
     override func draw(_ dirtyRect: NSRect) {
+        // Views do not clip by themselves, but the exported picture ends here.
+        bounds.clip()
         for annotation in model.annotations + (current.map { [$0] } ?? []) {
             annotation.draw(pixelated: blocks)
         }

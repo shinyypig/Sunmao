@@ -182,11 +182,21 @@ final class ShelfModel {
     func loadThumbnail(_ item: ShelfItem) {
         guard let clip = item.clip, item.kind == .image, loading.insert(item.id).inserted else { return }
         let clips = clips
-        Task { @MainActor in
-            let image = await Task.detached(priority: .userInitiated) {
-                clips.thumbnail(clip, maxPixels: 480)
-            }.value
-            if let image { thumbnails[item.id] = NSImage(cgImage: image, size: .zero) }
+        Self.thumbnailQueue.addOperation { [weak self] in
+            // Closed in the meantime?
+            guard self != nil, let image = clips.thumbnail(clip, maxPixels: 480) else { return }
+            DispatchQueue.main.async {
+                self?.thumbnails[item.id] = NSImage(cgImage: image, size: .zero)
+            }
         }
     }
+
+    /// Two at a time: each takes about 10 MB for a picture of the screen while
+    /// it is made, and a shelf full of them all at once would add up.
+    private static let thumbnailQueue: OperationQueue = {
+        let queue = OperationQueue()
+        queue.maxConcurrentOperationCount = 2
+        queue.qualityOfService = .userInitiated
+        return queue
+    }()
 }

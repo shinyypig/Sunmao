@@ -27,6 +27,14 @@
 	<string>0.1.1</string>
 	<key>CFBundleVersion</key>
 	<string>1</string>
+	<!-- Has malloc keep less memory in reserve. Opening a panel allocates a lot
+	     for a moment, and most of that stayed with the app: this halves what it
+	     takes afterwards. Undocumented; without it only the memory use differs. -->
+	<key>LSEnvironment</key>
+	<dict>
+		<key>MallocSpaceEfficient</key>
+		<string>1</string>
+	</dict>
 	<key>LSMinimumSystemVersion</key>
 	<string>26.0</string>
 	<!-- Menu bar app: no Dock icon, no main menu. -->

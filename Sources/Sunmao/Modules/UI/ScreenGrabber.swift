@@ -26,14 +26,20 @@ struct ScreenGrabber {
     /// A whole window without its shadow, also where others cover it.
     let window: (CGWindowID) async -> CGImage?
 
+    /// A window to leave out is not known to ScreenCaptureKit, so it would
+    /// be in the picture.
+    struct UnknownWindow: Error {}
+
+    /// Leaves the windows in `excluded` out of the pictures of the displays.
+    ///
     /// Fails if the system does not answer in time: whoever waits for this
     /// keeps all other selections from starting.
-    static func freeze(timeout: TimeInterval = 8) async throws -> ScreenGrabber {
+    static func freeze(excluding excluded: [CGWindowID] = [], timeout: TimeInterval = 8) async throws -> ScreenGrabber {
         try await withCheckedThrowingContinuation { continuation in
             let answer = FirstAnswer(continuation)
             Task {
                 do {
-                    answer.give(.success(try await freezeNow()))
+                    answer.give(.success(try await freezeNow(excluding: excluded)))
                 } catch {
                     answer.give(.failure(error))
                 }
@@ -62,15 +68,21 @@ struct ScreenGrabber {
         }
     }
 
-    private static func freezeNow() async throws -> ScreenGrabber {
+    private static func freezeNow(excluding excluded: [CGWindowID]) async throws -> ScreenGrabber {
         let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
-        var displays: [Display] = []
-        for display in content.displays {
-            let image = try await capture(SCContentFilter(display: display, excludingWindows: []))
-            displays.append(Display(
-                id: display.displayID, frame: CGDisplayBounds(display.displayID), image: image))
-        }
         let windows = content.windows
+        let hidden = windows.filter { excluded.contains($0.windowID) }
+        guard hidden.count == excluded.count else { throw UnknownWindow() }
+        // All at once: one after the other, every display adds its own wait.
+        let displays = try await withThrowingTaskGroup(of: Display.self) { group in
+            for display in content.displays {
+                group.addTask {
+                    let image = try await capture(SCContentFilter(display: display, excludingWindows: hidden))
+                    return Display(id: display.displayID, frame: CGDisplayBounds(display.displayID), image: image)
+                }
+            }
+            return try await group.reduce(into: [Display]()) { $0.append($1) }
+        }
         return ScreenGrabber(displays: displays) { id in
             guard let window = windows.first(where: { $0.windowID == id }) else { return nil }
             return try? await capture(SCContentFilter(desktopIndependentWindow: window))

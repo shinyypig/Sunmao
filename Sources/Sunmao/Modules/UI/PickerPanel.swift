@@ -40,6 +40,7 @@ final class PickerPanel: NSObject {
     static func open(
         items: [PickerItem], placeholder: String?, owner: UUID, completion: @escaping (Int?) -> Void
     ) -> Bool {
+        OpenMenu.close()
         if let current {
             guard !current.panel.isKeyWindow else { return false }
             // It should have closed when it lost the focus. Do not let a

@@ -21,7 +21,7 @@ Rejections any function can produce:
 
 ## capture({shadow = false}) -> Promise<{action, image} | null>
 
-The complete screenshot interface. The screen freezes and dims, and the
+The complete screenshot interface. The screen dims at once and freezes, and the
 window under the pointer lights up, or the whole display where there is no
 window.
 
@@ -29,6 +29,7 @@ window.
 - A click chooses it and keeps it on screen with a toolbar: rectangle,
   arrow, pen, text and pixelate, three sizes, colors, undo, and the buttons Save and Copy.
 - A drag chooses a rectangle, within one display, and opens the same toolbar.
+  Dragging its edges or corners resizes it; what was drawn stays in place.
 - A right click goes back to choosing, or cancels while choosing. Escape
   cancels. Cancelling resolves with `null`.
 

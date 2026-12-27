@@ -16,6 +16,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         Appearance.shared.apply()
         makeMainMenu()
+        OpenMenu.watch()
         NotificationCenter.default.addObserver(
             forName: Localization.didChange, object: nil, queue: .main
         ) { [weak self] _ in

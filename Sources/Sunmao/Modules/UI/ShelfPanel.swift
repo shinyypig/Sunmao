@@ -31,6 +31,7 @@ final class ShelfPanel: NSObject, NSWindowDelegate {
         model: ShelfModel, placeholder: String, owner: UUID, chosen: ((Choice) -> Void)? = nil,
         completion: @escaping (Choice?) -> Void
     ) {
+        OpenMenu.close()
         if let current {
             current.close(nil, returnsFocus: true)
             return completion(nil)

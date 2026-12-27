@@ -136,20 +136,18 @@ final class ScreenshotModule: HostModule {
             isSelecting = true
             let context = self.context, owner = self.owner
             Task { @MainActor [weak self] in
-                let grabber: ScreenGrabber
-                do {
-                    grabber = try await ScreenGrabber.freeze()
-                } catch {
-                    InteractiveSelection.end()
-                    context.perform { self?.isSelecting = false }
-                    settle(.failure(PluginError("the screen could not be captured: \(error.localizedDescription)")))
-                    return
-                }
                 guard context.isAlive else { return InteractiveSelection.end() }
-                SelectionOverlay.present(grabber, edits: edits, owner: owner) { result in
+                SelectionOverlay.present(edits: edits, owner: owner) { outcome in
                     InteractiveSelection.end()
                     context.perform { self?.isSelecting = false }
-                    guard let result else { return settle(.success(NSNull())) }
+                    let result: SelectionOverlay.Result
+                    switch outcome {
+                    case .chosen(let choice): result = choice
+                    case .cancelled: return settle(.success(NSNull()))
+                    case .failed(let error):
+                        return settle(.failure(PluginError(
+                            "the screen could not be captured: \(error.localizedDescription)")))
+                    }
                     var image = result.image
                     if shadow, result.isWindow {
                         image = ScreenshotRenderer.addingShadow(to: image, scale: result.scale) ?? image

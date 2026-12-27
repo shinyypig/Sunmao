@@ -9,7 +9,13 @@ import AppKit
 /// click opens the editor without waiting to see whether a second follows;
 /// the second one then simply finishes.
 ///
+/// A chosen rectangle can still be resized by its edges and corners.
+///
 /// A right click goes one step back, Escape cancels.
+///
+/// Taking the pictures of the displays takes a moment. The dimming does not
+/// wait for them: it goes up at once over the live screen, letting the mouse
+/// through, and the frozen pictures slide in underneath.
 ///
 /// All of it runs on the main thread. Rectangles are in the global display
 /// coordinate space of CoreGraphics: points, origin top left, y down.
@@ -27,13 +33,28 @@ final class SelectionOverlay {
         let isWindow: Bool
     }
 
+    enum Outcome {
+        case chosen(Result)
+        case cancelled
+        case failed(Error)
+    }
+
     /// A window the pointer can pick.
     struct Candidate: Equatable {
         let id: CGWindowID
         let frame: CGRect
     }
 
+    /// Sides of a rectangle, two of them for a corner.
+    struct Edges: OptionSet {
+        let rawValue: Int
+        static let left = Edges(rawValue: 1), right = Edges(rawValue: 2)
+        static let top = Edges(rawValue: 4), bottom = Edges(rawValue: 8)
+    }
+
     enum Stage {
+        /// The pictures of the displays are being taken.
+        case freezing
         case selecting
         /// Chosen; the picture of the window is being taken.
         case loading
@@ -43,24 +64,24 @@ final class SelectionOverlay {
     private static var current: SelectionOverlay?
 
     /// Shows the overlay. `completion` is called once, on the main thread,
-    /// with the result or nil when the user cancelled.
-    static func present(_ grabber: ScreenGrabber, edits: Bool, owner: UUID? = nil, completion: @escaping (Result?) -> Void) {
-        current?.finish(nil)
+    /// with what came of it.
+    static func present(edits: Bool, owner: UUID? = nil, completion: @escaping (Outcome) -> Void) {
+        current?.finish(.cancelled)
         let info = CGWindowListCopyWindowInfo(
             [.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
         let overlay = SelectionOverlay(
-            grabber: grabber,
             candidates: candidates(from: info),
             edits: edits, completion: completion)
         current = overlay
         overlay.owner = owner
         overlay.show()
+        Task { @MainActor in await overlay.freeze() }
     }
 
     /// Takes the overlay off the screen as if the user had cancelled.
     static func dismiss(owner: UUID) {
         guard let current, current.owner == owner else { return }
-        current.finish(nil)
+        current.finish(.cancelled)
     }
 
     // MARK: Pure logic
@@ -99,22 +120,49 @@ final class SelectionOverlay {
         return CGPoint(x: max(x, bounds.minX + gap), y: max(y, bounds.minY + gap))
     }
 
+    /// The edges a press at `point` takes hold of, nil if none. Reaches
+    /// further out than in, where the user may want to draw.
+    nonisolated static func edges(at point: CGPoint, of rect: CGRect) -> Edges? {
+        let outside: CGFloat = 7, inside: CGFloat = 4, corner: CGFloat = 12
+        guard rect.insetBy(dx: -outside, dy: -outside).contains(point),
+              !rect.insetBy(dx: inside, dy: inside).contains(point) else { return nil }
+        let toX = min(point.x - rect.minX, rect.maxX - point.x), toY = min(point.y - rect.minY, rect.maxY - point.y)
+        var edges: Edges = []
+        // Along one edge, the corner begins a little before the other.
+        if toX <= (toY <= inside ? corner : inside) { edges.insert(point.x < rect.midX ? .left : .right) }
+        if toY <= (toX <= inside ? corner : inside) { edges.insert(point.y < rect.midY ? .top : .bottom) }
+        return edges
+    }
+
+    /// `rect` with some edges moved, in whole points. They stop at `bounds`
+    /// and short of the opposite edge.
+    nonisolated static func resized(_ rect: CGRect, _ edges: Edges, by delta: CGSize, in bounds: CGRect) -> CGRect {
+        let width = min(rect.width, 10), height = min(rect.height, 10)
+        var (left, right, top, bottom) = (rect.minX, rect.maxX, rect.minY, rect.maxY)
+        if edges.contains(.left) { left = max(min((left + delta.width).rounded(), right - width), bounds.minX) }
+        if edges.contains(.right) { right = min(max((right + delta.width).rounded(), left + width), bounds.maxX) }
+        if edges.contains(.top) { top = max(min((top + delta.height).rounded(), bottom - height), bounds.minY) }
+        if edges.contains(.bottom) { bottom = min(max((bottom + delta.height).rounded(), top + height), bounds.maxY) }
+        return CGRect(x: left, y: top, width: right - left, height: bottom - top)
+    }
+
     /// Movement below this is a click, not a drag.
     nonisolated static let dragThreshold: CGFloat = 4
 
     // MARK: State
 
-    private let grabber: ScreenGrabber
+    /// Nil while freezing.
+    private var grabber: ScreenGrabber?
     private let candidates: [Candidate]
     private let edits: Bool
-    private var completion: ((Result?) -> Void)?
+    private var completion: ((Outcome) -> Void)?
     private var panels: [OverlayPanel] = []
     private(set) var views: [OverlayView] = []
     private var monitors: [Any] = []
 
-    private(set) var stage = Stage.selecting
+    private(set) var stage = Stage.freezing
     /// The display the pointer is on, or the selection was started on.
-    private var display: ScreenGrabber.Display?
+    private var display: OverlayView?
     private var owner: UUID?
     private var hovered: Candidate?
     private var dragStart: CGPoint?
@@ -128,7 +176,9 @@ final class SelectionOverlay {
     /// Counts the choices, to tell a picture that comes too late.
     private var choices = 0
     private(set) var model = ScreenshotEditorModel()
-    private var imageView: NSImageView?
+    private var imageView: PictureView?
+    private(set) var frameView: SelectionFrameView?
+    private var resizing: (edges: Edges, start: CGPoint, frame: CGRect)?
     private(set) var canvas: AnnotationCanvas?
     private(set) var toolbar: ToolbarHostingView?
 
@@ -136,29 +186,31 @@ final class SelectionOverlay {
     var highlight: CGRect? { chosen?.frame ?? dragRect ?? hovered?.frame ?? display?.frame }
 
     init(
-        grabber: ScreenGrabber, candidates: [Candidate], edits: Bool,
-        completion: @escaping (Result?) -> Void
+        candidates: [Candidate], edits: Bool,
+        completion: @escaping (Outcome) -> Void
     ) {
-        self.grabber = grabber
         self.candidates = candidates
         self.edits = edits
         self.completion = completion
-        views = grabber.displays.map { OverlayView(display: $0, overlay: self) }
     }
 
+    /// Puts up the dimming, which the mouse still goes through.
     private func show() {
-        for view in views {
-            let screen = NSScreen.screens.first {
-                ($0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value
-                    == view.display.id
-            }
-            guard let screen else { continue }
+        for screen in NSScreen.screens {
+            let key = NSDeviceDescriptionKey("NSScreenNumber")
+            guard let id = (screen.deviceDescription[key] as? NSNumber)?.uint32Value else { continue }
+            let view = OverlayView(id: id, frame: CGDisplayBounds(id), overlay: self)
+            views.append(view)
             let panel = OverlayPanel(
                 contentRect: screen.frame, styleMask: [.borderless, .nonactivatingPanel],
                 backing: .buffered, defer: false)
             panel.overlay = self
             panel.level = .screenSaver
-            panel.backgroundColor = .black
+            panel.isOpaque = false
+            panel.backgroundColor = .clear
+            // Until the screen is frozen, what is under the pointer keeps
+            // its tooltips and hover effects, and they get in the picture.
+            panel.ignoresMouseEvents = true
             panel.hasShadow = false
             panel.acceptsMouseMovedEvents = true
             panel.hidesOnDeactivate = false
@@ -166,15 +218,60 @@ final class SelectionOverlay {
             panel.animationBehavior = .none
             panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
             panel.contentView = view
-            panel.setFrame(screen.frame, display: true)
-            panel.orderFrontRegardless()
+            panel.setFrame(screen.frame, display: false)
             panels.append(panel)
         }
-        guard !panels.isEmpty else { return finish(nil) }
+        moved(to: CGEvent(source: nil)?.location ?? .zero)
+        for panel in panels { panel.orderFrontRegardless() }
+        CATransaction.flush()
+    }
+
+    /// Takes the pictures of the displays, without the dimming on them.
+    private func freeze() async {
+        do {
+            let grabber: ScreenGrabber
+            do {
+                grabber = try await ScreenGrabber.freeze(excluding: panels.map { CGWindowID($0.windowNumber) })
+            } catch is ScreenGrabber.UnknownWindow {
+                // Then the dimming has to go while the pictures are taken.
+                for panel in panels { panel.orderOut(nil) }
+                CATransaction.flush()
+                try await Task.sleep(for: .milliseconds(50))
+                grabber = try await ScreenGrabber.freeze()
+            }
+            // Dismissed in the meantime?
+            guard completion != nil else { return }
+            // An open menu is in the pictures now, and has the mouse.
+            await OpenMenu.closeAndWait()
+            guard completion != nil else { return }
+            frozen(grabber)
+        } catch {
+            finish(.failed(error))
+        }
+    }
+
+    /// From here on the user can choose.
+    private func frozen(_ grabber: ScreenGrabber) {
+        self.grabber = grabber
+        for view in views {
+            guard let picture = grabber.displays.first(where: { $0.id == view.id }) else { continue }
+            view.show(picture.image)
+        }
+        // A display that has just been connected or removed has no picture.
+        views.removeAll { !$0.isFrozen }
+        for panel in panels where !views.contains(where: { $0.window === panel }) { panel.orderOut(nil) }
+        panels.removeAll { panel in !views.contains { $0.window === panel } }
+        guard !panels.isEmpty else { return finish(.cancelled) }
+        for panel in panels {
+            panel.backgroundColor = .black
+            panel.ignoresMouseEvents = false
+            panel.orderFrontRegardless()
+        }
+        stage = .selecting
 
         // Key without activating Sunmao, so the user's app stays in front.
         let pointer = CGEvent(source: nil)?.location ?? .zero
-        (views.first { $0.display.frame.contains(pointer) }?.window ?? panels[0]).makeKey()
+        (views.first { $0.area.contains(pointer) }?.window ?? panels[0]).makeKey()
         moved(to: pointer)
 
         // Escape must work even if the panel did not get the keyboard.
@@ -196,11 +293,10 @@ final class SelectionOverlay {
     // MARK: Pointer, in global coordinates
 
     func moved(to point: CGPoint) {
-        guard stage == .selecting, dragStart == nil else { return }
-        let before = highlight
+        guard stage == .selecting || stage == .freezing, dragStart == nil else { return }
         hovered = Self.hit(point, in: candidates)
-        display = grabber.displays.first { $0.frame.contains(point) } ?? display
-        redraw(from: before)
+        display = views.first { $0.area.contains(point) } ?? display
+        redraw()
     }
 
     func pressed(at point: CGPoint) {
@@ -212,13 +308,12 @@ final class SelectionOverlay {
     func dragged(to point: CGPoint) {
         guard stage == .selecting, let start = dragStart, let display else { return }
         guard dragRect != nil || hypot(point.x - start.x, point.y - start.y) >= Self.dragThreshold else { return }
-        let before = highlight
         // Stays on the display it began on: two displays can differ in scale.
         dragRect = CGRect(
             x: min(start.x, point.x), y: min(start.y, point.y),
             width: abs(point.x - start.x), height: abs(point.y - start.y)
-        ).intersection(display.frame)
-        redraw(from: before)
+        ).intersection(display.area)
+        redraw()
     }
 
     /// `time` is the event's timestamp.
@@ -228,23 +323,23 @@ final class SelectionOverlay {
         chosenAt = time
         if let rect = dragRect {
             dragRect = nil
-            guard rect.width >= 2, rect.height >= 2 else { return redraw(from: nil) }
-            choose(rect.integral.intersection(display.frame))
+            guard rect.width >= 2, rect.height >= 2 else { return redraw() }
+            choose(rect.integral.intersection(display.area))
         } else if let hovered {
             choose(hovered)
         } else {
-            choose(display.frame)
+            choose(display.area)
         }
     }
 
     /// The second click of a double click, seen before any view gets it.
     /// Returns whether it was used.
-    func doubleClicked(at time: TimeInterval, onToolbar: Bool) -> Bool {
+    func doubleClicked(at time: TimeInterval, onControl: Bool) -> Bool {
         guard stage != .selecting else { return false }
         // The toolbar can open right under the pointer. The click that
         // follows the choice at once was not aimed at it.
         let followsChoice = time - chosenAt <= NSEvent.doubleClickInterval
-        guard followsChoice || (model.tool == nil && !onToolbar) else { return false }
+        guard followsChoice || (model.tool == nil && !onControl) else { return false }
         if stage == .loading {
             copiesWhenLoaded = true
         } else {
@@ -254,18 +349,23 @@ final class SelectionOverlay {
     }
 
     func rightClicked() {
-        if stage == .selecting { finish(nil) } else { backToSelecting() }
+        if stage == .selecting { finish(.cancelled) } else { backToSelecting() }
     }
 
     private func escape() {
-        if let canvas, canvas.isTyping { canvas.discardText() } else { finish(nil) }
+        if let canvas, canvas.isTyping { canvas.discardText() } else { finish(.cancelled) }
     }
 
     // MARK: Choosing
 
+    /// Part of the frozen picture of the current display.
+    private func crop(_ rect: CGRect) -> CGImage? {
+        grabber?.displays.first { $0.id == display?.id }?.crop(rect)
+    }
+
     private func choose(_ rect: CGRect) {
         chosen = (rect, false)
-        loaded(display?.crop(rect))
+        loaded(crop(rect))
     }
 
     private func choose(_ window: Candidate) {
@@ -274,16 +374,16 @@ final class SelectionOverlay {
         choices += 1
         let choice = choices
         Task { @MainActor in
-            let picture = await grabber.window(window.id)
+            let picture = await grabber?.window(window.id)
             guard stage == .loading, choice == choices, completion != nil else { return }
             // The window may have closed since the screen was frozen.
-            if picture == nil, let display { chosen = (window.frame.intersection(display.frame), false) }
-            loaded(picture ?? display?.crop(window.frame))
+            if picture == nil, let display { chosen = (window.frame.intersection(display.area), false) }
+            loaded(picture ?? crop(window.frame))
         }
     }
 
     private func loaded(_ picture: CGImage?) {
-        guard let picture else { return finish(nil) }
+        guard let picture else { return finish(.cancelled) }
         image = picture
         if !edits || copiesWhenLoaded {
             complete(.copy)
@@ -296,30 +396,38 @@ final class SelectionOverlay {
         guard let image, let chosen else { return }
         canvas?.commitText()
         let flat = ScreenshotRenderer.flatten(image, size: chosen.frame.size, annotations: model.annotations)
-        finish(Result(
+        finish(.chosen(Result(
             image: flat ?? image, scale: CGFloat(image.width) / chosen.frame.width,
-            action: action, isWindow: chosen.isWindow))
+            action: action, isWindow: chosen.isWindow)))
     }
 
     // MARK: Editing
 
     private func beginEditing(_ picture: CGImage) {
-        guard let chosen, let display, let view = views.first(where: { $0.display.id == display.id }) else { return }
+        guard let chosen, let view = display else { return }
         stage = .editing
         // Below the windows input methods show their candidates in, but
         // still above the menu bar and the Dock.
         for panel in panels { panel.level = NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue + 1) }
 
         let frame = view.local(chosen.frame)
-        let imageView = NSImageView(frame: frame)
-        imageView.image = NSImage(cgImage: picture, size: frame.size)
-        imageView.imageScaling = .scaleAxesIndependently
-        view.addSubview(imageView)
-        self.imageView = imageView
+        // A rectangle is already there to see in the picture of the display.
+        if chosen.isWindow {
+            let imageView = PictureView(frame: frame, image: picture)
+            view.addSubview(imageView)
+            self.imageView = imageView
+        }
 
         let canvas = AnnotationCanvas(frame: frame, image: picture, model: model)
         view.addSubview(canvas)
         self.canvas = canvas
+
+        // The picture of a window is the whole window, nothing to resize.
+        if !chosen.isWindow {
+            let frameView = SelectionFrameView(selection: frame, overlay: self)
+            view.addSubview(frameView)
+            self.frameView = frameView
+        }
 
         let toolbar = ToolbarHostingView(rootView: ScreenshotToolbar(
             model: model,
@@ -334,14 +442,47 @@ final class SelectionOverlay {
         toolbar.frame = CGRect(origin: Self.toolbarOrigin(size, selection: frame, in: view.bounds), size: size)
         self.toolbar = toolbar
 
-        redraw(from: nil)
+        redraw()
         view.window?.makeKey()
     }
 
+    // MARK: Resizing, in coordinates of the display's view
+
+    func beginResizing(_ edges: Edges, at point: CGPoint) {
+        guard stage == .editing, let chosen, !chosen.isWindow else { return }
+        canvas?.commitText()
+        resizing = (edges, point, chosen.frame)
+        // It would be in the way, and jump about.
+        toolbar?.isHidden = true
+    }
+
+    func resize(to point: CGPoint) {
+        guard let resizing, let view = display else { return }
+        let delta = CGSize(width: point.x - resizing.start.x, height: point.y - resizing.start.y)
+        let rect = Self.resized(resizing.frame, resizing.edges, by: delta, in: view.area)
+        guard rect != chosen?.frame, let picture = crop(rect) else { return }
+        chosen = (rect, false)
+        image = picture
+        canvas?.move(to: view.local(rect), image: picture)
+        frameView?.selection = view.local(rect)
+        redraw()
+    }
+
+    func endResizing() {
+        guard resizing != nil else { return }
+        resizing = nil
+        guard let toolbar, let chosen, let view = display else { return }
+        toolbar.setFrameOrigin(Self.toolbarOrigin(
+            toolbar.frame.size, selection: view.local(chosen.frame), in: view.bounds))
+        toolbar.isHidden = false
+    }
+
     private func backToSelecting() {
-        for view in [imageView, canvas, toolbar] as [NSView?] { view?.removeFromSuperview() }
+        for view in [imageView, canvas, frameView, toolbar] as [NSView?] { view?.removeFromSuperview() }
         imageView = nil
         canvas = nil
+        frameView = nil
+        resizing = nil
         toolbar = nil
         image = nil
         chosen = nil
@@ -349,13 +490,17 @@ final class SelectionOverlay {
         model = ScreenshotEditorModel()
         stage = .selecting
         for panel in panels { panel.level = .screenSaver }
-        redraw(from: nil)
+        redraw()
         moved(to: CGEvent(source: nil)?.location ?? .zero)
     }
 
     /// The pointer over the editor says what a click would do.
     func cursor(at point: CGPoint, in view: OverlayView) -> NSCursor {
         guard stage == .editing else { return .crosshair }
+        if toolbar?.frame.contains(point) != true, frameView?.superview === view,
+           let edges = frameView?.edges(at: point) {
+            return edges.cursor
+        }
         guard toolbar?.frame.contains(point) != true, canvas?.superview === view,
               canvas?.frame.contains(point) == true, let tool = model.tool
         else { return .arrow }
@@ -364,17 +509,11 @@ final class SelectionOverlay {
 
     // MARK: Drawing and ending
 
-    /// Redraws what changed since `before` was lit; everything if nil.
-    private func redraw(from before: CGRect?) {
-        for view in views {
-            guard let before, let now = highlight else { view.needsDisplay = true; continue }
-            guard before != now else { continue }
-            // Room for the border and the size label.
-            view.setNeedsDisplay(view.local(before.union(now)).insetBy(dx: -120, dy: -40))
-        }
+    private func redraw() {
+        for view in views { view.light(highlight.map(view.local)) }
     }
 
-    private func finish(_ result: Result?) {
+    private func finish(_ outcome: Outcome) {
         guard let completion else { return }
         self.completion = nil
         for monitor in monitors { NSEvent.removeMonitor(monitor) }
@@ -382,7 +521,7 @@ final class SelectionOverlay {
         for panel in panels { panel.orderOut(nil) }
         panels.removeAll()
         if Self.current === self { Self.current = nil }
-        completion(result)
+        completion(outcome)
     }
 }
 
@@ -396,28 +535,40 @@ private final class OverlayPanel: NSPanel {
         if event.type == .leftMouseDown, event.clickCount == 2, let overlay {
             let point = contentView?.convert(event.locationInWindow, from: nil) ?? .zero
             let onToolbar = overlay.toolbar.map { $0.window === self && $0.frame.contains(point) } ?? false
-            if overlay.doubleClicked(at: event.timestamp, onToolbar: onToolbar) { return }
+            let onEdge = overlay.frameView.map { $0.window === self && $0.edges(at: point) != nil } ?? false
+            if overlay.doubleClicked(at: event.timestamp, onControl: onToolbar || onEdge) { return }
         }
         super.sendEvent(event)
     }
 }
 
-/// One frozen, dimmed display. Turns mouse events into global coordinates.
+/// One dimmed display, frozen after a moment. Turns mouse events into global coordinates.
 final class OverlayView: NSView {
-    let display: ScreenGrabber.Display
+    let id: CGDirectDisplayID
+    /// The display in global coordinates.
+    let area: CGRect
     private weak var overlay: SelectionOverlay?
+    private let dimming: DimmingView
+    private(set) var isFrozen = false
 
-    init(display: ScreenGrabber.Display, overlay: SelectionOverlay) {
-        self.display = display
+    init(id: CGDirectDisplayID, frame area: CGRect, overlay: SelectionOverlay) {
+        self.id = id
+        self.area = area
         self.overlay = overlay
-        let bounds = CGRect(origin: .zero, size: display.frame.size)
+        let bounds = CGRect(origin: .zero, size: area.size)
+        dimming = DimmingView(frame: bounds)
         super.init(frame: bounds)
-        let backdrop = NSImageView(frame: bounds)
-        backdrop.image = NSImage(cgImage: display.image, size: bounds.size)
-        backdrop.imageScaling = .scaleAxesIndependently
-        addSubview(backdrop)
-        addSubview(DimmingView(frame: bounds, owner: self))
+        addSubview(dimming)
     }
+
+    /// Puts the frozen picture under the dimming.
+    func show(_ picture: CGImage) {
+        addSubview(PictureView(frame: bounds, image: picture), positioned: .below, relativeTo: dimming)
+        isFrozen = true
+    }
+
+    /// Leaves `rect` out of the dimming, in coordinates of this view.
+    func light(_ rect: CGRect?) { dimming.lit = rect }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("not used") }
@@ -426,19 +577,7 @@ final class OverlayView: NSView {
     override var isFlipped: Bool { true }
     override var acceptsFirstResponder: Bool { true }
 
-    func local(_ rect: CGRect) -> CGRect { rect.offsetBy(dx: -display.frame.minX, dy: -display.frame.minY) }
-
-    fileprivate var highlight: CGRect? {
-        MainActor.assumeIsolated { overlay?.highlight }.map(local)
-    }
-
-    override var needsDisplay: Bool {
-        didSet { if needsDisplay { subviews.first { $0 is DimmingView }?.needsDisplay = true } }
-    }
-
-    override func setNeedsDisplay(_ invalidRect: NSRect) {
-        subviews.first { $0 is DimmingView }?.setNeedsDisplay(invalidRect)
-    }
+    func local(_ rect: CGRect) -> CGRect { rect.offsetBy(dx: -area.minX, dy: -area.minY) }
 
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
@@ -450,7 +589,7 @@ final class OverlayView: NSView {
 
     private func global(_ event: NSEvent) -> CGPoint {
         let local = convert(event.locationInWindow, from: nil)
-        return CGPoint(x: display.frame.minX + local.x, y: display.frame.minY + local.y)
+        return CGPoint(x: area.minX + local.x, y: area.minY + local.y)
     }
 
     private func updateCursor(_ event: NSEvent) {
@@ -484,58 +623,5 @@ final class OverlayView: NSView {
     override func keyDown(with event: NSEvent) {
         // Escape is handled by the overlay's monitors. Swallow the rest, so
         // typing does not beep.
-    }
-}
-
-/// The dimming with the lit rectangle cut out, over the frozen picture.
-private final class DimmingView: NSView {
-    private weak var owner: OverlayView?
-
-    init(frame: CGRect, owner: OverlayView) {
-        self.owner = owner
-        super.init(frame: frame)
-    }
-
-    @available(*, unavailable)
-    required init?(coder: NSCoder) { fatalError("not used") }
-
-    override var isFlipped: Bool { true }
-    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-
-    override func draw(_ dirtyRect: NSRect) {
-        let full = owner?.highlight
-        let lit = full.map { $0.intersection(bounds) } ?? .null
-
-        // A hole in the path rather than erasing afterwards, which would
-        // also erase what lies underneath if the views share a layer.
-        let dimming = NSBezierPath(rect: bounds)
-        if !lit.isEmpty { dimming.appendRect(lit) }
-        dimming.windingRule = .evenOdd
-        NSColor.black.withAlphaComponent(0.4).setFill()
-        dimming.fill()
-        guard let full, !lit.isEmpty else { return }
-
-        // Just outside, so it stays visible around the editor's picture.
-        let border = NSBezierPath(rect: lit.insetBy(dx: -1, dy: -1).intersection(bounds.insetBy(dx: 1, dy: 1)))
-        border.lineWidth = 2
-        NSColor.controlAccentColor.setStroke()
-        border.stroke()
-
-        // The size, in points, of what will be captured.
-        let text = "\(Int(full.width.rounded())) × \(Int(full.height.rounded()))" as NSString
-        let attributes: [NSAttributedString.Key: Any] = [
-            .font: NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .medium),
-            .foregroundColor: NSColor.white,
-        ]
-        let size = text.size(withAttributes: attributes)
-        let pill = CGSize(width: size.width + 12, height: size.height + 6)
-        // Above the top left corner; inside when there is no room above.
-        var origin = CGPoint(x: lit.minX, y: lit.minY - pill.height - 5)
-        if origin.y < bounds.minY + 2 { origin.y = lit.minY + 6; origin.x += 6 }
-        origin.x = min(origin.x, bounds.maxX - pill.width - 2)
-        let pillRect = CGRect(origin: origin, size: pill)
-        NSColor.black.withAlphaComponent(0.75).setFill()
-        NSBezierPath(roundedRect: pillRect, xRadius: 5, yRadius: 5).fill()
-        text.draw(at: CGPoint(x: pillRect.minX + 6, y: pillRect.minY + 3), withAttributes: attributes)
     }
 }

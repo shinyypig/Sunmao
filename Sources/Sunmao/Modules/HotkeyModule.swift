@@ -160,8 +160,7 @@ private final class HotkeyCenter {
         guard handler == nil else { return }
         var type = EventTypeSpec(
             eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
-        // The dispatcher target, unlike the application target, also gets
-        // hot keys while a menu is open.
+        // The target `OpenMenu` sends them to while a menu is open.
         let status = InstallEventHandler(GetEventDispatcherTarget(), { _, event, _ in
             var id = EventHotKeyID()
             let status = GetEventParameter(
