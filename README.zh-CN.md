@@ -61,7 +61,7 @@
 | **剪贴板历史** | 复制过的文字、图片和文件，以卡片展示，可搜索 | [`shinyypig/sunmao-plugin-clipboard-history`](https://github.com/shinyypig/sunmao-plugin-clipboard-history) |
 | **截图** | 截取窗口或区域，批注后保存或复制 | [`shinyypig/sunmao-plugin-screenshot`](https://github.com/shinyypig/sunmao-plugin-screenshot) |
 | **窗口贴边** | 在标题栏上滑动，让窗口贴边、最大化或最小化 | [`shinyypig/sunmao-plugin-window-snap`](https://github.com/shinyypig/sunmao-plugin-window-snap) |
-| **中键点击** | 三指轻点当作鼠标中键 | [`shinyypig/sunmao-plugin-middle-click`](https://github.com/shinyypig/sunmao-plugin-middle-click) |
+| **中键点击** | 三指点按当作鼠标中键 | [`shinyypig/sunmao-plugin-middle-click`](https://github.com/shinyypig/sunmao-plugin-middle-click) |
 | **自动切换输入法** | 换 app 时自动切换中英文输入法 | [`shinyypig/sunmao-plugin-auto-input`](https://github.com/shinyypig/sunmao-plugin-auto-input) |
 | **一键入会** | 复制腾讯会议、飞书或 Zoom 邀请，点一下就加入 | [`shinyypig/sunmao-plugin-join-meeting`](https://github.com/shinyypig/sunmao-plugin-join-meeting) |
 | **索尼 WH-1000XM6** | 在菜单栏查看耳机电量，切换降噪和均衡器 | [`shinyypig/sunmao-plugin-sony-xm6`](https://github.com/shinyypig/sunmao-plugin-sony-xm6) |

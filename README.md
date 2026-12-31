@@ -72,7 +72,7 @@ or click it to draw on it first.
 | **Clipboard History** | Texts, images and files you copied, as searchable cards | [`shinyypig/sunmao-plugin-clipboard-history`](https://github.com/shinyypig/sunmao-plugin-clipboard-history) |
 | **Screenshot** | Capture a window or an area, draw on it, save or copy | [`shinyypig/sunmao-plugin-screenshot`](https://github.com/shinyypig/sunmao-plugin-screenshot) |
 | **Window Snap** | Swipe on a title bar to tile, maximize or minimize | [`shinyypig/sunmao-plugin-window-snap`](https://github.com/shinyypig/sunmao-plugin-window-snap) |
-| **Middle Click** | Three-finger tap for a middle click | [`shinyypig/sunmao-plugin-middle-click`](https://github.com/shinyypig/sunmao-plugin-middle-click) |
+| **Middle Click** | Three-finger click for a middle click | [`shinyypig/sunmao-plugin-middle-click`](https://github.com/shinyypig/sunmao-plugin-middle-click) |
 | **Auto Input Source** | English or Chinese input by app, switched for you | [`shinyypig/sunmao-plugin-auto-input`](https://github.com/shinyypig/sunmao-plugin-auto-input) |
 | **Join Meeting** | Copy an invitation to Tencent Meeting, Feishu or Zoom, join with one click | [`shinyypig/sunmao-plugin-join-meeting`](https://github.com/shinyypig/sunmao-plugin-join-meeting) |
 | **Sony WH-1000XM6** | Battery, noise control and equalizer of the headphones in the menu bar | [`shinyypig/sunmao-plugin-sony-xm6`](https://github.com/shinyypig/sunmao-plugin-sony-xm6) |

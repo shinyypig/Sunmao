@@ -3,7 +3,10 @@
 A plugin for [Sunmao](https://github.com/shinyypig/Sunmao), a macOS menu bar app that runs
 small plugins.
 
-Tap the trackpad with three or four fingers for a middle click.
+Click the trackpad with three or four fingers for a middle click.
+
+As with any click in macOS, press the trackpad down, or just tap it if "Tap to click" is on in
+System Settings > Trackpad. Needs Sunmao 0.2.1 or later; earlier versions only see taps.
 
 ![A three-finger tap becomes a middle click](https://raw.githubusercontent.com/shinyypig/Sunmao/main/docs/images/en/tap.jpg)
 

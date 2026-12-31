@@ -1,5 +1,7 @@
-// Middle Click: tap the trackpad with three fingers to middle-click at the
-// pointer. Opens links in new tabs, closes tabs, pastes in some terminals.
+// Middle Click: click the trackpad with three fingers to middle-click at the
+// pointer. As with any click in macOS, that means pressing it down, or just
+// tapping it if "Tap to click" is on in System Settings > Trackpad. Opens
+// links in new tabs, closes tabs, pastes in some terminals.
 // The settings choose three or four fingers, the button, and how quick and
 // how still a tap has to be.
 //
@@ -20,7 +22,8 @@ let unsubscribe = null;
 function listen() {
   const previous = unsubscribe;
   const { fingers, button, maxDuration, maxMovement } = sunmao.settings.all();
-  unsubscribe = sunmao.gesture.onTap({ fingers, maxDuration, maxMovement }, ({ x, y }) => {
+  // Without `press`, macOS would make a right or a left click of it.
+  unsubscribe = sunmao.gesture.onTap({ fingers, maxDuration, maxMovement, press: true }, ({ x, y }) => {
     sunmao.input.click({ button, x, y });
   });
   // Last, so that the trackpad is not released and claimed again.

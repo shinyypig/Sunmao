@@ -2,9 +2,10 @@
 
 Multi-finger taps and swipes on the built-in trackpad and on Magic Trackpads.
 
-Manifest permission: `"gesture"`. No macOS permission needed.
+Manifest permission: `"gesture"`. No macOS permission needed, except for
+`press`.
 
-## onTap({fingers = 3, count = 1, maxDuration = 0.7, maxMovement = 8}, callback) -> unsubscribe
+## onTap({fingers = 3, count = 1, maxDuration = 0.7, maxMovement = 8, press = false}, callback) -> unsubscribe
 
 - `fingers`: whole number from 1 to 5, default 3. Only taps with exactly this
   many fingers count.
@@ -14,6 +15,14 @@ Manifest permission: `"gesture"`. No macOS permission needed.
   from 0.1 to 2, default 0.7.
 - `maxMovement`: how far a finger may get from where it landed, in millimetres
   on the trackpad, from 1 to 30, default 8.
+- `press`: default false. With `true` the fingers work like a click in macOS:
+  - Pressing the trackpad down calls the callback at once, whatever
+    `maxDuration` is, and macOS and apps do not get the click.
+  - Tapping counts only while "Tap to click" is on (System Settings >
+    Trackpad).
+
+  Needs `count` 1 and the macOS permission Accessibility; without the permission
+  presses stay clicks.
 - `callback`: function, called with `{fingers, x, y}` when the last finger
   lifts. `x`, `y` is the pointer's position, in global points with the origin
   at the top left of the main display, the same as in
@@ -44,6 +53,8 @@ Throws:
 - `count must be 1 or 2`
 - `maxDuration must be a number of seconds from 0.1 to 2`
 - `maxMovement must be a number of millimetres from 1 to 30`
+- `press must be true or false`
+- `press needs count 1`
 - `callback must be a function`
 - `trackpad gestures are not available on this version of macOS`
 
@@ -54,7 +65,7 @@ and are off the trackpad within `maxDuration`. The trackpad must be empty
 before and after.
 Scrolls, swipes, pinches, long presses and anything done while a palm or
 another finger rests on the trackpad are ignored, and so is pressing the
-trackpad until it clicks.
+trackpad until it clicks, unless `press` is set.
 
 A relaxed three-finger tap lasts 0.2 to 0.55 s and moves up to about 5 mm. A
 larger `maxDuration` also accepts slow taps, but reports fingers that were only
@@ -112,7 +123,8 @@ gesture: 3 finger(s), 820 ms, moved 2.1 mm, 95 frames: not a tap (longer than 70
 
 ## Limits
 
-- Gestures are observed, not intercepted: macOS still acts on it. A two-finger
+- Gestures are observed, not intercepted, except with `press`:
+  macOS still acts on them. A two-finger
   tap is a secondary click by default, and a one-finger tap a click if "Tap to
   click" is on. Three fingers conflict with "Look up & data detectors" set to
   "Tap with Three Fingers" (System Settings > Trackpad) and with three-finger

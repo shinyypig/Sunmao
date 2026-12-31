@@ -162,6 +162,8 @@ interface SunmaoGesture {
     maxDuration?: number;
     /** Millimetres, default 8. */
     maxMovement?: number;
+    /** Like a click: pressing counts, tapping only with "Tap to click" on. Needs Accessibility and `count` 1. Default false. */
+    press?: boolean;
   }, callback: (event: Point & { fingers: number }) => void): Undo;
   /** Called when the fingers have lifted. */
   onSwipe(options: {

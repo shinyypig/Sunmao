@@ -5,12 +5,13 @@ import JavaScriptCore
 
 /// `sunmao.gesture`: multi-finger taps and swipes on the trackpad.
 ///
-///     sunmao.gesture.onTap({fingers = 3, count = 1, maxDuration = 0.7, maxMovement = 8}, callback)
+///     sunmao.gesture.onTap({fingers = 3, count = 1, maxDuration = 0.7, maxMovement = 8, press = false}, callback)
 ///         -> unsubscribe
 ///     sunmao.gesture.onSwipe({fingers = 2, minDistance = 15, onUpdate}, callback)
 ///         -> unsubscribe
 ///
-/// Needs no system permission. AppKit has no global events for these,
+/// Needs no system permission, except for `press`, which does nothing without
+/// Accessibility. AppKit has no global events for these,
 /// so this reads raw touches through a private framework; see `TouchMonitor`.
 final class GestureModule: HostModule {
     static let name = "gesture"
@@ -63,6 +64,11 @@ final class GestureModule: HostModule {
         }
         if let millimetres = try number(options, "maxMovement", in: 1...30, "a number of millimetres from 1 to 30") {
             criteria.maxMovement = millimetres
+        }
+        if let value = options?.objectForKeyedSubscript("press"), !value.isUndefined, !value.isNull {
+            guard value.isBoolean else { throw PluginError("press must be true or false") }
+            guard !value.toBool() || criteria.count == 1 else { throw PluginError("press needs count 1") }
+            criteria.press = value.toBool()
         }
         return criteria
     }
@@ -175,6 +181,29 @@ struct TapCriteria {
     var maxDuration = 0.7
     /// Millimetres from where a finger landed.
     var maxMovement = 8.0
+    /// Whether the fingers work like a click in macOS: pressing the trackpad
+    /// down counts, and tapping only while "Tap to click" is on.
+    var press = false
+
+    /// "Tap to click" in System Settings, which sets it for all trackpads.
+    static var tapsClick: Bool {
+        let domain = "com.apple.AppleMultitouchTrackpad" as CFString
+        CFPreferencesAppSynchronize(domain)
+        return CFPreferencesGetAppBooleanValue("Clicking" as CFString, domain, nil)
+    }
+
+    /// Whether fingers that did not press the trackpad made a tap.
+    func acceptsTap(_ sequence: TouchSequence, tapsClick: @autoclosure () -> Bool = Self.tapsClick) -> Bool {
+        rejection(of: sequence) == nil && (!press || tapsClick())
+    }
+
+    /// Whether pressing now, after `sequence` so far, is meant for the
+    /// subscriber. How long the fingers have rested does not matter.
+    func acceptsPress(_ sequence: TouchSequence) -> Bool {
+        var sequence = sequence
+        sequence.duration = 0
+        return press && rejection(of: sequence) == nil
+    }
 
     /// Why the sequence is not a tap, or nil if it is one.
     func rejection(of sequence: TouchSequence) -> String? {
@@ -240,6 +269,14 @@ struct TapRecognizer {
     }
 
     private var progress: Progress?
+
+    /// The touch so far, or nil if there is none or a finger has lifted.
+    var current: TouchSequence? {
+        guard let progress, progress.lifted.isEmpty else { return nil }
+        var facts = progress.facts
+        facts.fingers = progress.landings.count
+        return facts
+    }
 
     /// Feed every frame in order. Returns the sequence on the frame that
     /// ends it.
@@ -319,6 +356,8 @@ private final class TouchMonitor {
         var pending: [Int: SwipeCriteria.Direction] = [:]
         /// By subscription.
         var taps: [Int: TapCounter] = [:]
+        /// Whether a button was down at any time since the first finger landed.
+        var wasPressed = false
         let width: Double
         let height: Double
     }
@@ -338,6 +377,7 @@ private final class TouchMonitor {
     /// Kept once made: it costs nothing while nothing happens.
     private var devicePort: IONotificationPortRef?
     private var reportedStartFailure = false
+    private lazy var interceptor = PressInterceptor { [unowned self] in self.handlePress(at: $0) }
 
     // MARK: Subscribing, from any thread
 
@@ -366,7 +406,10 @@ private final class TouchMonitor {
     private func update() {
         lock.lock()
         let wanted = !subscribers.isEmpty
+        let wantsPresses = subscribers.values.contains { $0.tap?.press == true }
         lock.unlock()
+
+        if wantsPresses { interceptor.start() } else { interceptor.stop() }
 
         if wanted, timer == nil {
             // Trackpads come and go with Bluetooth, which the system tells.
@@ -374,7 +417,10 @@ private final class TouchMonitor {
             observeDevices()
             let timer = DispatchSource.makeTimerSource(queue: queue)
             timer.schedule(deadline: .now(), repeating: 300, leeway: .seconds(60))
-            timer.setEventHandler { [unowned self] in self.rescan() }
+            timer.setEventHandler { [unowned self] in
+                self.rescan()
+                self.update()  // the permission may have come
+            }
             timer.resume()
             self.timer = timer
             observeWake()
@@ -501,9 +547,15 @@ private final class TouchMonitor {
                     y: Double(contact.y) * trackpad.height))
             }
         }
+        // Not `secondsSinceLastEventType`, which is up to half a second late.
+        if !frame.contacts.isEmpty, !trackpad.wasPressed {
+            trackpad.wasPressed = [CGMouseButton.left, .right].contains {
+                CGEventSource.buttonState(.hidSystemState, button: $0)
+            }
+        }
+        let wasClick = trackpad.wasPressed
         var swiped: [(id: Int, subscriber: Subscriber, event: Event)] = []
         var updated = swiped
-        var swipeDuration = 0.0
         if let outcome = trackpad.swipes.process(frame) {
             for (id, subscriber) in self.subscribers {
                 guard let criteria = subscriber.swipe else { continue }
@@ -513,10 +565,9 @@ private final class TouchMonitor {
                 case .moving(let progress):
                     after = criteria.direction(of: progress, pending: before)
                     // With the trackpad pressed the fingers drag something.
-                    if after != before, CGEventSource.buttonState(.hidSystemState, button: .left) { after = nil }
-                case .ended(let progress):
+                    if after != before, wasClick { after = nil }
+                case .ended:
                     // What was pending, so that what was announced happens.
-                    swipeDuration = progress.duration
                     if let before {
                         swiped.append((id, subscriber, Event(fingers: criteria.fingers, direction: before)))
                     }
@@ -532,12 +583,12 @@ private final class TouchMonitor {
         let finished = trackpad.recognizer.process(frame)
         let subscribers = finished == nil ? [:] : self.subscribers
         var matching: [Int: Subscriber] = [:]
-        let wasClick = finished.map { Self.wasPressed(within: $0.duration) } ?? false
         if let finished {
+            trackpad.wasPressed = false
             // Also drops the counters of ended subscriptions.
             var taps: [Int: TapCounter] = [:]
             for (id, subscriber) in subscribers {
-                guard let criteria = subscriber.tap, !wasClick, criteria.rejection(of: finished) == nil else { continue }
+                guard let criteria = subscriber.tap, !wasClick, criteria.acceptsTap(finished) else { continue }
                 var counter = trackpad.taps[id] ?? TapCounter()
                 if counter.tapped(endedAt: timestamp, duration: finished.duration, count: criteria.count) {
                     matching[id] = subscriber
@@ -549,7 +600,7 @@ private final class TouchMonitor {
         trackpads[device] = trackpad
         lock.unlock()
 
-        if !swiped.isEmpty { report(swiped, isDragging: Self.wasPressed(within: swipeDuration)) }
+        if !swiped.isEmpty { report(swiped, isDragging: wasClick) }
 
         // After the swipe itself, so that a preview goes when the real thing
         // has begun.
@@ -586,14 +637,24 @@ private final class TouchMonitor {
         for (id, subscriber, event) in swiped { subscriber.handler(id, event, point) }
     }
 
-    /// Pressing the trackpad down with several fingers is a click, which the
-    /// system already handles, not a tap. A press comes before the lifting;
-    /// the click macOS makes out of a tap, if turned on, comes with it.
-    private static func wasPressed(within duration: Double) -> Bool {
-        [CGEventType.leftMouseDown, .rightMouseDown].contains {
-            let ago = CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: $0)
-            return ago > 0.03 && ago < duration
+    // MARK: Presses, on the interceptor's thread
+
+    /// A button went down. Without a subscriber that wants it, pressing the
+    /// trackpad is a click, which the system handles, and not a tap.
+    private func handlePress(at point: CGPoint) -> Bool {
+        lock.lock()
+        var matching: [Int: (Subscriber, Int)] = [:]
+        for (device, trackpad) in trackpads {
+            guard let touch = trackpad.recognizer.current else { continue }
+            for (id, subscriber) in subscribers where subscriber.tap?.acceptsPress(touch) == true {
+                matching[id] = (subscriber, touch.fingers)
+                // Lifting the fingers must not count once more.
+                trackpads[device]?.wasPressed = true
+            }
         }
+        lock.unlock()
+        for (id, (subscriber, fingers)) in matching { subscriber.handler(id, Event(fingers: fingers), point) }
+        return !matching.isEmpty
     }
 }
 
